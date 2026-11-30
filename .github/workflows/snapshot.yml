@@ -159,12 +159,17 @@ jobs:
             linux-*)
               jpackage --type app-image --dest pkg --app-version "$APPV" --icon packaging/icons/logsift.png "${COMMON[@]}"
               tar -C pkg -czf "dist/$NAME.tar.gz" Logsift
-              if [ "${{ matrix.target }}" = linux-x64 ] && [ ${#BETA[@]} -gt 0 ]; then
-                cp "build/distributions/logsift-$VERSION.zip" "dist/Logsift-$LABEL-any-java21.zip"
-              elif [ "${{ matrix.target }}" = linux-x64 ]; then
+              if [ "${{ matrix.target }}" = linux-x64 ] && [ ${#BETA[@]} -eq 0 ]; then
                 jpackage --type deb --dest dist --app-version "$APPV" --linux-shortcut --icon packaging/icons/logsift.png "${ASSOC[@]}" "${COMMON[@]}"
                 mv dist/*.deb "dist/$NAME.deb"
-                # Plain zip that runs anywhere with Java 21+ installed.
+              fi
+              if [ "${{ matrix.target }}" = linux-x64 ]; then
+                # Plain zip that runs anywhere with Java 21+ installed (and that programs embed):
+                # DuckDB for every system, the person's own Copilot.
+                ./gradlew --no-daemon -q distZip -PanyPlatform
+                unzip -l "build/distributions/logsift-$VERSION.zip" > build/any-zip.txt
+                grep -q 'lib/duckdb_jdbc-[0-9.]*\.jar' build/any-zip.txt
+                if grep -q 'copilot-sdk-runtime' build/any-zip.txt; then echo "the any-java21 zip has a Copilot runtime"; exit 1; fi
                 cp "build/distributions/logsift-$VERSION.zip" "dist/Logsift-$LABEL-any-java21.zip"
               fi
               ;;

@@ -12,6 +12,13 @@ repositories {
     mavenCentral()
 }
 
+/**
+ * `-PanyPlatform`: the plain zip that runs on any system with Java 21 (and that programs embed):
+ * DuckDB for every system, and no Copilot runtime (it would fit one system only), so the
+ * assistant uses the person's own Copilot there. Installers are built without it, one per system.
+ */
+val anyPlatform = providers.gradleProperty("anyPlatform").isPresent
+
 /** DuckDB's native library for the system building (and later running) this. */
 val duckdbClassifier: String = run {
     val os = System.getProperty("os.name").lowercase()
@@ -45,7 +52,7 @@ dependencies {
     implementation("com.github.mwiede:jsch:0.2.20")
     // DuckDB (MIT) for the Query tab: SQL over tables and logs. Only this system's native
     // library: each installer is built on its own system.
-    implementation("org.duckdb:duckdb_jdbc:2.0.0.0:$duckdbClassifier")
+    implementation(if (anyPlatform) "org.duckdb:duckdb_jdbc:2.0.0.0" else "org.duckdb:duckdb_jdbc:2.0.0.0:$duckdbClassifier")
     // the big-table cache and the SQL guard: quackjvm, on the DuckDB above (its own would bring
     // every system's native library)
     implementation("io.github.bdarwin:quackjvm-core:1.6.1") { exclude(group = "org.duckdb") }
@@ -54,7 +61,9 @@ dependencies {
     // made with, for this system only. Copilot programs people install change their protocol
     // (CLI 1.0.113 broke every 1.x SDK), so Logsift runs its own unless asked otherwise.
     implementation("com.microsoft:copilot-sdk:$copilotSdk")
-    runtimeOnly("com.microsoft:copilot-sdk-runtime:$copilotSdk:$copilotClassifier")
+    if (!anyPlatform) {
+        runtimeOnly("com.microsoft:copilot-sdk-runtime:$copilotSdk:$copilotClassifier")
+    }
     // Markdown (BSD-2) for the assistant's answers, with tables
     implementation("org.commonmark:commonmark:0.24.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
