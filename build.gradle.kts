@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "logsift"
-version = "1.5.0-beta.1"
+version = "1.5.0"
 
 repositories {
     mavenCentral()

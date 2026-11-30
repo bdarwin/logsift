@@ -21,7 +21,7 @@ description: Every Logsift setting with its default, log formats, source folders
 | **Check files for changes** | Twice a second | Less often uses less power with many open files, or files on network drives |
 | **Two files dropped** | Ask each time | Two files dropped on the window: ask, compare them, or open each in its own tab |
 | **At start: Reopen the files that were open last time** | on | Reopens the last session when Logsift starts without a file |
-| **Check for new versions automatically** | on | At start and every 6 hours while Logsift stays open. Asks GitHub for the latest version number only (or the latest snapshot's commit); nothing about you or your logs is sent. When a new version is out, a blue **Logsift 1.4.1 is available** button appears at the left of the status bar, **Help** gets a dot (**Help •**), and its item becomes **Update to Logsift 1.4.1…** |
+| **Check for new versions automatically** | on | At start and every 6 hours while Logsift stays open. Asks GitHub for the latest version number only (or the latest snapshot's commit); nothing about you or your logs is sent. When a new version is out, a blue **Logsift 1.5.0 is available** button appears at the left of the status bar, **Help** gets a dot (**Help •**), and its item becomes **Update to Logsift 1.5.0…** |
 | **Update to** | what this Logsift is | *Releases*, or *Snapshot builds*: the latest of main, built from each change, to try fixes before they're released. A snapshot build follows snapshots until you choose releases |
 
 ### Updating
@@ -42,7 +42,7 @@ How the new version goes in depends on how Logsift was installed:
 | Windows `.zip`, Linux `.tar.gz`, the zip for any Java 21 | The new folder replaces the old one |
 | Linux `.deb`, or a folder you can't change | Logsift downloads and checks the file, and shows it to you to install (`sudo apt install ./Logsift-….deb`) |
 
-Self-update starts with 1.4.1: versions before it have no checksums to check against, so install 1.4.1 (or a snapshot build) by hand once. A Logsift you built yourself, or a beta, doesn't update itself. What the update did is written to `update.log` in Logsift's folder (`~/.logsift/updates`).
+Self-update starts with 1.5.0: versions before it have no checksums to check against, so install 1.5.0 (or a snapshot build) by hand once. A Logsift you built yourself, or a beta, doesn't update itself. What the update did is written to `update.log` in Logsift's folder (`~/.logsift/updates`).
 
 ## Log formats
 
