@@ -11,13 +11,17 @@ import java.util.TreeMap;
 /**
  * Bookmarked lines of one file, each with an optional note. Saved per file under
  * {@code ~/.logsift/bookmarks}, and dropped when the file was truncated (line numbers would
- * point at other lines).
+ * point at other lines). The file is shared with agents' tools (here or in {@code logsift-mcp}):
+ * each change starts from what the file holds, and {@link #refresh()} picks up changes made
+ * outside the window.
  */
 final class Bookmarks {
     private final Path file;
     private final java.util.function.LongSupplier size;
     private final TreeMap<Long, String> marks = new TreeMap<>();
     private final List<Runnable> listeners = new ArrayList<>();
+    /** The bookmark file as last read or written: its time and size, or null if it didn't exist. */
+    private String stamp;
 
     /**
      * @param shownSize the size of what is shown: used when the file is not on disk as such (a
@@ -53,6 +57,7 @@ final class Bookmarks {
 
     /** Adds or removes a bookmark; returns true if the line is now bookmarked. */
     boolean toggle(long line) {
+        reloadIfChanged();
         boolean on;
         if (marks.containsKey(line)) {
             marks.remove(line);
@@ -66,17 +71,20 @@ final class Bookmarks {
     }
 
     void set(long line, String note) {
+        reloadIfChanged();
         marks.put(line, note == null ? "" : note);
         changed();
     }
 
     void remove(long line) {
+        reloadIfChanged();
         if (marks.remove(line) != null) {
             changed();
         }
     }
 
     void clear() {
+        reloadIfChanged();
         if (!marks.isEmpty()) {
             marks.clear();
             changed();
@@ -100,10 +108,51 @@ final class Bookmarks {
         listeners.forEach(Runnable::run);
     }
 
+    /**
+     * Picks up bookmarks changed outside the window (an agent's set_bookmark), telling the
+     * listeners. Cheap when nothing changed: it only looks at the file's time and size.
+     *
+     * @return whether the bookmarks changed
+     */
+    boolean refresh() {
+        if (!reloadIfChanged()) {
+            return false;
+        }
+        listeners.forEach(Runnable::run);
+        return true;
+    }
+
     // ---------------------------------------------------------------- storage
+
+    private Path store() {
+        return logsift.core.BookmarkStore.file(AppState.home(), file);
+    }
+
+    private static String stampOf(Path p) {
+        try {
+            java.nio.file.attribute.BasicFileAttributes a =
+                    Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class);
+            return a.lastModifiedTime().toMillis() + ":" + a.size();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** Reads the file again if it changed since it was last read or written. */
+    private boolean reloadIfChanged() {
+        String now = stampOf(store());
+        if (java.util.Objects.equals(now, stamp)) {
+            return false;
+        }
+        java.util.TreeMap<Long, String> before = new java.util.TreeMap<>(marks);
+        marks.clear();
+        load();
+        return !marks.equals(before);
+    }
 
     private void load() {
         marks.putAll(logsift.core.BookmarkStore.load(AppState.home(), file, size.getAsLong()));
+        stamp = stampOf(store());
     }
 
     private void save() {
@@ -112,5 +161,6 @@ final class Bookmarks {
         } catch (IOException | RuntimeException e) {
             // not fatal: bookmarks just won't be remembered
         }
+        stamp = stampOf(store());
     }
 }

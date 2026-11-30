@@ -150,7 +150,7 @@ Logs with a logger column (or class, component, thread, host…) can show a tree
 
 **Ctrl+F2** (⌘F2) bookmarks the current line, or right-click → **Bookmark This Line**. **F2** / **Shift+F2** go to the next or previous one. Bookmarks show as <span class="sw" style="background:#3B82F6;border-radius:50%"></span> blue dots by the line number and on the highlight bar.
 
-The **Bookmarks** tab lists them: **Line**, **Time**, **Note** (type a note there) and **Text**. Double-click to go there; Delete removes one. Bookmarks are remembered per file, and dropped when the file was truncated (the lines would have moved).
+The **Bookmarks** tab lists them: **Line**, **Time**, **Note** (type a note there) and **Text**. Double-click to go there; Delete removes one. Bookmarks are remembered per file, and dropped when the file was truncated (the lines would have moved). A coding agent can bookmark lines too (`set_bookmark`); an open log shows its bookmarks within a few seconds, next to yours.
 
 ## Merged logs
 

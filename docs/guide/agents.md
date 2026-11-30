@@ -237,7 +237,7 @@ These change something, and are offered only when you [let agents change things]
 | **export_lines** | Saves lines of a log to a new file, byte for byte: every line, a range, or the lines that match a search, with their stack traces if asked |
 | **export_diff** | Saves a comparison to a new file: for two tables a CSV with a row per difference (its status, its line on each side, the key, each column's old and new value); for other files a unified diff |
 | **save_merge3** | Saves a three-way merge as a new file: every conflict resolved one way (`prefer`), each one as chosen (`choices` like `1=yours,2=theirs`), or left with git's markers for you. Keeps your file's encoding and line ends |
-| **set_bookmark** | Adds or removes a bookmark, with a note, where the window keeps them: the agent marks what it found, you go there with F2. The log isn't changed. A log open in the window shows it the next time it's opened |
+| **set_bookmark** | Adds or removes a bookmark, with a note, where the window keeps them: the agent marks what it found, you go there with F2. The log isn't changed. A log open in the window shows it within a few seconds |
 | **save_log_format** | Adds or changes one of your log formats. The pattern is tried on real lines first and saved only when one matches; the answer shows how they split. Logs opened afterwards use it (the window, after a restart) |
 | **save_log_location** | Adds a service to [Log Locations](#where-your-logs-are), or folders and kinds of file to one that's there. It never removes anything, and a folder outside the ones agents may read stays closed until you add it under **Folders agents may read** |
 

@@ -370,6 +370,9 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             bottom.setTitleAt(bottom.indexOfComponent(bookmarksPanel),
                     bookmarks.size() == 0 ? "Bookmarks" : "Bookmarks (" + bookmarks.size() + ")");
         });
+        // Agents can set bookmarks too (set_bookmark, here or from logsift-mcp): show theirs.
+        bookmarkTimer = new javax.swing.Timer(2000, e -> bookmarks.refresh());
+        bookmarkTimer.start();
         bottom.addTab("Filters", filterPanel);
         bottom.addTab("Insights", insights);
         bottom.addTab("Exceptions", exceptions);
@@ -2776,6 +2779,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     private javax.swing.Timer alertTimer;
+    private final javax.swing.Timer bookmarkTimer;
 
     private void onFilterResult() {
         FilterResult r = engine.result();
@@ -4427,6 +4431,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         valueStore.shutdownNow();
         closePivotCache();
         treePanel.dispose();
+        bookmarkTimer.stop();
         if (alertTimer != null) {
             alertTimer.stop();
         }

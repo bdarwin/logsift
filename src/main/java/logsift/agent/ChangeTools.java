@@ -643,8 +643,8 @@ public final class ChangeTools {
                     + "the log file itself is not changed.\n"
                     + "Examples: {log: \"log:1\", line: 4182, note: \"first timeout\"}; {log: \"log:1\", line: 4182, "
                     + "remove: true}.\n"
-                    + "Answer: what was done and the log's bookmarks now. A log open in the window shows a new "
-                    + "bookmark once it is opened again.",
+                    + "Answer: what was done and the log's bookmarks now. A log open in the window shows the "
+                    + "change within a few seconds.",
             new Tool.Schema().string("log", LogTools.LOG_ARG, true)
                     .integer("line", "The line (1-based, as search and read_lines give).", true)
                     .string("note", "A few words about the line (optional).", false)
