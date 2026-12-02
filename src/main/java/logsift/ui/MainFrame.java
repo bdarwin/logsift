@@ -5476,26 +5476,37 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
             return s.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
         }
 
+        /**
+         * Takes the files and opens them just after the drop has finished: the program they were
+         * dragged from (Explorer, Finder) waits until the drop returns, so opening them here, or
+         * asking what to do with two, would hold it and Logsift up together.
+         */
         @Override
         public boolean importData(TransferSupport s) {
+            List<File> files;
             try {
                 @SuppressWarnings("unchecked")
-                List<File> files = (List<File>) s.getTransferable()
-                        .getTransferData(DataFlavor.javaFileListFlavor);
-                if (files.size() == 2 && files.get(0).isFile() && files.get(1).isFile()) {
-                    droppedTwo(files.get(0).toPath(), files.get(1).toPath());
-                    return true;
-                }
-                for (File f : files) {
-                    if (f.isDirectory()) {
-                        openFolder(f.toPath()); // a dropped folder: its files, in a tab
-                    } else {
-                        openFile(f.toPath());
-                    }
-                }
-                return true;
+                List<File> got = (List<File>) s.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
+                files = List.copyOf(got);
             } catch (Exception e) {
                 return false;
+            }
+            SwingUtilities.invokeLater(() -> openDropped(files));
+            return true;
+        }
+    }
+
+    /** Files dropped on the window: two files compared (or asked), anything else opened. */
+    void openDropped(List<File> files) {
+        if (files.size() == 2 && files.get(0).isFile() && files.get(1).isFile()) {
+            droppedTwo(files.get(0).toPath(), files.get(1).toPath());
+            return;
+        }
+        for (File f : files) {
+            if (f.isDirectory()) {
+                openFolder(f.toPath()); // a dropped folder: its files, in a tab
+            } else {
+                openFile(f.toPath());
             }
         }
     }

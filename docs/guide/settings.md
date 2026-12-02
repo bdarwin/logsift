@@ -84,6 +84,7 @@ In `~/.logsift` (your home folder):
 | `files/` | What each log remembers: filters, position, view |
 | `bookmarks/` | Bookmarks and their notes |
 | `errors.log` | Unexpected errors, every session (Help → Open Error Log; this session's in Help → Show Errors…) |
+| `ui-stalls.log` | When the window stopped answering for 3 seconds or more: where Logsift's own code was (no log contents). Send it with a report of a hang |
 | `stdin/` | Piped output, kept a week |
 | `heap-index/` | Indexes of big heap dumps, removed when their tab closes |
 | `agent.properties` | Settings → Agents: what is masked, which folders agents may read |

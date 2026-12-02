@@ -78,6 +78,8 @@ The question about the server's key says *REMOTE HOST IDENTIFICATION HAS CHANGED
 
 ## When something goes wrong
 
+**Logsift stopped answering.** When the window doesn't answer for 3 seconds or more, Logsift writes where its own code was to `~/.logsift/ui-stalls.log` (no log contents), at once and every 30 seconds while it lasts, so the file is there even if you had to end Logsift. Attach it to the report.
+
 **A window says *Something went wrong*.** Logsift hit an unexpected error; you can keep working. **Copy Details** or **Report on GitHub** (no log contents are included). Errors are also written to `~/.logsift/errors.log` (**Help → Open Error Log**). The window opens for the first error of a session, and whenever Logsift runs out of memory; later errors only count in the status bar.
 
 **The status bar says *⚠ 2 errors*.** In <span class="sw" style="background:#B45309"></span> amber at the right: Logsift hit that many unexpected errors this session (a bug in Logsift, not in your log). A view may not have updated: if something looks wrong, reopen the file. Click it, or **Help → Show Errors…**, for the list: when each happened, a line about it, and the details of the one selected.

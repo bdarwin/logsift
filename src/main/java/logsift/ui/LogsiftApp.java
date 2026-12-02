@@ -128,6 +128,8 @@ public final class LogsiftApp {
             MainFrame f = new MainFrame();
             f.setVisible(true);
             frame = f;
+            // a window that stops answering for 3 s or more: where it was, in ui-stalls.log
+            UiStalls.start(AppState.home().resolve("ui-stalls.log"), 3000);
             if (toolCommand != null) {
                 // started for git: this window is for the comparison or merge, and ends with it
                 f.runTool(toolCommand, code -> System.exit(code));
