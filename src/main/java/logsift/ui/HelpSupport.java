@@ -101,17 +101,28 @@ final class HelpSupport {
         return null;
     }
 
+    /**
+     * Opens a page in the browser. Starting the browser runs on a thread of its own: on Windows
+     * it can take seconds (a browser that starts cold, a busy desktop), and the window must not
+     * stop meanwhile. When there's no browser, the address is copied and the person told.
+     */
     static void browse(Component parent, String url) {
-        try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(URI.create(url));
-                return;
+        Thread t = new Thread(() -> {
+            try {
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                    Desktop.getDesktop().browse(URI.create(url));
+                    return;
+                }
+            } catch (Exception e) {
+                // fall through: copy instead
             }
-        } catch (Exception e) {
-            // fall through: copy instead
-        }
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(url), null);
-        JOptionPane.showMessageDialog(parent, "Couldn't open a browser. The address was copied:\n" + url);
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(url), null);
+                JOptionPane.showMessageDialog(parent, "Couldn't open a browser. The address was copied:\n" + url);
+            });
+        }, "logsift-browse");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** A new-issue page with the bug form filled in with version, system and details. */

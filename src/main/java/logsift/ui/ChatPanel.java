@@ -1076,6 +1076,7 @@ final class ChatPanel extends JPanel {
             String user = null;
             try (ChatEngine.SignIn si = engine.signIn()) {
                 String url = si.url();
+                signInUrl = url;
                 if (url != null) {
                     SwingUtilities.invokeLater(() -> {
                         if (!stop.get()) {
@@ -1085,7 +1086,7 @@ final class ChatPanel extends JPanel {
                     });
                 }
                 // Copilot may need the person's word: keep the sign-in in a file when there's no credential store
-                user = si.await(stop::get, question -> askOnEdt(question));
+                user = si.await(stop::get, question -> askInPanel(question, stop));
             } catch (Exception ex) {
                 failed = ex.getMessage() == null ? ex.toString() : ex.getMessage();
             }
@@ -1111,22 +1112,91 @@ final class ChatPanel extends JPanel {
         t.start();
     }
 
-    /** Asks the person from the sign-in's thread, and waits for their answer: true for yes. */
-    private boolean askOnEdt(String question) {
-        java.util.concurrent.atomic.AtomicBoolean yes = new java.util.concurrent.atomic.AtomicBoolean();
-        try {
-            SwingUtilities.invokeAndWait(() -> {
-                Object[] choices = {"Keep It in a File", "Don't Keep It"};
-                int r = javax.swing.JOptionPane.showOptionDialog(SwingUtilities.getWindowAncestor(this),
-                        "<html><body style='width:420px'>" + ChatMarkdownEsc.esc(question) + "</body></html>",
-                        "Keep the Copilot Sign-In", javax.swing.JOptionPane.YES_NO_OPTION,
-                        javax.swing.JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
-                yes.set(r == 0);
-            });
-        } catch (Exception e) {
-            return false;
+    /** The page of the sign-in under way, to open again after a question. */
+    private volatile String signInUrl;
+
+    /**
+     * Asks the person from the sign-in's thread, and waits for their answer: true for yes. The
+     * question is a card in this panel, not a dialog: the person is in the browser when Copilot
+     * asks, and a dialog that blocks every window (and may open behind the browser) made Logsift
+     * look frozen until it was found and answered.
+     */
+    private boolean askInPanel(String question, java.util.concurrent.atomic.AtomicBoolean stop) {
+        java.util.concurrent.CompletableFuture<Boolean> answer = new java.util.concurrent.CompletableFuture<>();
+        SwingUtilities.invokeLater(() -> {
+            if (signingIn != stop || stop.get()) {
+                answer.complete(false);
+            } else {
+                showSignInQuestion(question, answer, stop);
+            }
+        });
+        while (true) {
+            try {
+                return answer.get(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                if (stop.get()) {
+                    return false;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            } catch (java.util.concurrent.ExecutionException e) {
+                return false;
+            }
         }
-        return yes.get();
+    }
+
+    /** Copilot's question during the sign-in, with its two answers and Cancel. */
+    private void showSignInQuestion(String question, java.util.concurrent.CompletableFuture<Boolean> answer,
+                                    java.util.concurrent.atomic.AtomicBoolean stop) {
+        message.removeAll();
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBorder(BorderFactory.createEmptyBorder(24, 16, 16, 16));
+        JLabel l = new JLabel("<html><b>Keep the Copilot sign-in?</b><br><br>" + ChatMarkdownEsc.esc(question) + "</html>");
+        l.setName("signInQuestion");
+        l.setAlignmentX(LEFT_ALIGNMENT);
+        p.add(l);
+        p.add(Box.createVerticalStrut(12));
+        JPanel b = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        b.setOpaque(false);
+        b.setAlignmentX(LEFT_ALIGNMENT);
+        JButton keep = new JButton("Keep It in a File");
+        keep.setName("keepSignIn");
+        keep.putClientProperty("JButton.buttonType", "default");
+        JButton dont = new JButton("Don't Keep It");
+        dont.setName("dontKeepSignIn");
+        JButton cancel = new JButton("Cancel");
+        cancel.setName("cancelSignIn");
+        keep.addActionListener(e -> {
+            answer.complete(true);
+            showSigningIn(signInUrl, stop);
+        });
+        dont.addActionListener(e -> {
+            answer.complete(false);
+            showSigningIn(signInUrl, stop);
+        });
+        cancel.addActionListener(e -> {
+            stop.set(true);
+            answer.complete(false);
+        });
+        b.add(keep);
+        b.add(Box.createHorizontalStrut(6));
+        b.add(dont);
+        b.add(Box.createHorizontalStrut(6));
+        b.add(cancel);
+        p.add(b);
+        message.add(p, BorderLayout.NORTH);
+        status.setText("Signing in: Copilot asks a question");
+        showCard("message");
+        message.revalidate();
+        message.repaint();
+        updateSend();
+        java.awt.Window w = SwingUtilities.getWindowAncestor(this);
+        if (w != null) {
+            w.toFront(); // back from the browser to the question (Windows flashes the taskbar instead)
+        }
+        keep.requestFocusInWindow();
     }
 
     /** While the person signs in in the browser: what to do there, and Cancel. */

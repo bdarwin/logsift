@@ -2931,6 +2931,10 @@ class VisualTest {
         /** Set by the test as the person finishes signing in on the page. */
         final java.util.concurrent.CountDownLatch signedIn = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.atomic.AtomicBoolean signInClosed = new java.util.concurrent.atomic.AtomicBoolean();
+        /** A question Copilot asks before it finishes the sign-in (keep it in a file?), or null. */
+        volatile String signInQuestion;
+        /** The person's answer to it, once given. */
+        volatile Boolean signInAnswer;
 
         @Override
         public String user() {
@@ -2948,6 +2952,18 @@ class VisualTest {
                 @Override
                 public String url() {
                     return "https://github.com/login/oauth/authorize?client_id=test";
+                }
+
+                @Override
+                public String await(java.util.function.BooleanSupplier stop,
+                                    java.util.function.Predicate<String> ask) throws Exception {
+                    if (signInQuestion != null) {
+                        signInAnswer = ask.test(signInQuestion);
+                        if (!signInAnswer) {
+                            throw new Exception("Not signed in: the sign-in wasn't kept.");
+                        }
+                    }
+                    return await(stop);
                 }
 
                 @Override
@@ -4095,6 +4111,81 @@ class VisualTest {
             assertTrue(out.signInClosed.get(), "the sign-in's session is closed");
             onEdt(() -> {
                 signedOut.close();
+                return null;
+            });
+        } finally {
+            ChatPanel.browser = realBrowser;
+        }
+
+        // Copilot asks whether to keep the sign-in in a file: the question is in the panel, and
+        // every window keeps working while it waits (it was a dialog that blocked them all, and
+        // could open behind the browser: Logsift looked frozen)
+        ScriptedAssistant asks = new ScriptedAssistant();
+        asks.user = null;
+        asks.signInQuestion = "Copilot can't use this computer's credential store. May it keep your GitHub sign-in in a file "
+                + "in your .copilot folder?";
+        logsift.chat.ChatService.useFactory((settings, home) -> asks);
+        ChatPanel.browser = (c, url) -> { };
+        try {
+            logsift.chat.ChatService.get().reconnect();
+            ChatPanel asking = onEdt(() -> new ChatPanel(chatHostForTest(), logsift.chat.ChatService.get()));
+            javax.swing.JFrame holder = onEdt(() -> {
+                javax.swing.JFrame w = new javax.swing.JFrame("assistant");
+                w.setContentPane(asking);
+                w.setSize(520, 640);
+                w.setLocation(60, 60);
+                w.setVisible(true);
+                asking.connect();
+                return w;
+            });
+            waitFor(() -> {
+                try {
+                    return onEdt(() -> findNamed(asking, "signIn") != null);
+                } catch (Exception e) {
+                    return false;
+                }
+            }, 20_000, "Sign In to GitHub");
+            onEdt(() -> {
+                ((javax.swing.JButton) findNamed(asking, "signIn")).doClick();
+                return null;
+            });
+            waitFor(() -> {
+                try {
+                    return onEdt(() -> findNamed(asking, "signInQuestion") != null);
+                } catch (Exception e) {
+                    return false;
+                }
+            }, 10_000, "Copilot's question in the panel");
+            assertTrue(onEdt(() -> ((javax.swing.JLabel) findNamed(asking, "signInQuestion")).getText())
+                    .contains("credential store"));
+            assertFalse(onEdt(() -> java.util.Arrays.stream(java.awt.Window.getWindows())
+                    .anyMatch(w -> w instanceof java.awt.Dialog d && d.isVisible() && d.isModal())), "no dialog blocks the windows");
+            // the main window still answers while the question waits
+            long t0 = System.nanoTime();
+            onEdt(() -> {
+                frame.getRootPane().paintImmediately(0, 0, 50, 50);
+                return null;
+            });
+            assertTrue((System.nanoTime() - t0) / 1_000_000 < 2000, "the window's thread is free");
+            assertEquals(null, asks.signInAnswer, "nothing answered yet");
+            settle();
+            shotOf(holder.getRootPane(), "130d-assistant-sign-in-question");
+            onEdt(() -> {
+                ((javax.swing.JButton) findNamed(asking, "keepSignIn")).doClick();
+                return null;
+            });
+            waitFor(() -> Boolean.TRUE.equals(asks.signInAnswer), 10_000, "the answer reached Copilot");
+            asks.signedIn.countDown();
+            waitFor(() -> {
+                try {
+                    return onEdt(() -> asking.statusForTest().equals("GitHub Copilot · tester"));
+                } catch (Exception e) {
+                    return false;
+                }
+            }, 20_000, "signed in after keeping it");
+            onEdt(() -> {
+                asking.close();
+                holder.dispose();
                 return null;
             });
         } finally {
@@ -12101,6 +12192,53 @@ class VisualTest {
         assertEquals(other, onEdt(() -> dropped.sideForTest(1).open()));
         onEdt(() -> {
             frame.closeTab(frame.tabsForTest().indexOfComponent(compareTabOf(dropped)));
+            frame.closeTab(frame.tabsForTest().getTabCount() - 1);
+            frame.closeTab(frame.tabsForTest().getTabCount() - 1);
+            frame.tabsForTest().setSelectedComponent(ct);
+            return null;
+        });
+        // a drop returns at once: Explorer (or the Finder) waits for it, so the files open, or
+        // the two-files question is asked, only after it has finished
+        int tabs1 = onEdt(() -> frame.tabsForTest().getTabCount());
+        List<String> askedLater = new ArrayList<>();
+        java.awt.datatransfer.Transferable two = new java.awt.datatransfer.Transferable() {
+            @Override
+            public java.awt.datatransfer.DataFlavor[] getTransferDataFlavors() {
+                return new java.awt.datatransfer.DataFlavor[] {java.awt.datatransfer.DataFlavor.javaFileListFlavor};
+            }
+
+            @Override
+            public boolean isDataFlavorSupported(java.awt.datatransfer.DataFlavor f) {
+                return java.awt.datatransfer.DataFlavor.javaFileListFlavor.equals(f);
+            }
+
+            @Override
+            public Object getTransferData(java.awt.datatransfer.DataFlavor f) {
+                return List.of(right.toFile(), other.toFile());
+            }
+        };
+        boolean[] droppedNow = new boolean[2];
+        onEdt(() -> {
+            frame.askTwoFiles = (a, b) -> {
+                askedLater.add(a.getFileName() + " " + b.getFileName());
+                return "tabs";
+            };
+            javax.swing.TransferHandler.TransferSupport ts = new javax.swing.TransferHandler.TransferSupport(frame.getRootPane(), two);
+            droppedNow[0] = frame.getTransferHandler().importData(ts);
+            droppedNow[1] = askedLater.isEmpty() && frame.tabsForTest().getTabCount() == tabs1;
+            return null;
+        });
+        assertTrue(droppedNow[0], "the drop is taken");
+        assertTrue(droppedNow[1], "nothing is asked or opened during the drop itself");
+        waitFor(() -> {
+            try {
+                return onEdt(() -> frame.tabsForTest().getTabCount() == tabs1 + 2);
+            } catch (Exception e) {
+                return false;
+            }
+        }, 20_000, "the dropped files open after the drop");
+        assertEquals(List.of("stock-today.csv stock-copy.csv"), askedLater);
+        onEdt(() -> {
             frame.closeTab(frame.tabsForTest().getTabCount() - 1);
             frame.closeTab(frame.tabsForTest().getTabCount() - 1);
             frame.tabsForTest().setSelectedComponent(ct);
