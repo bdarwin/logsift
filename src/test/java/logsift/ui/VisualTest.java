@@ -10143,16 +10143,24 @@ class VisualTest {
             return im;
         };
         onEdt(render::get); // lines read, highlights known
-        long paintMs = onEdt(() -> {
-            long p0 = System.nanoTime();
-            for (int i = 0; i < 5; i++) {
+        // the median of 9 paints: drawing every cell makes each one slow, while one pause of a shared
+        // CI machine (8 to 175 ms there for the same code) no longer decides it
+        long[] paints = onEdt(() -> {
+            long[] ms = new long[9];
+            for (int i = 0; i < ms.length; i++) {
+                long p0 = System.nanoTime();
                 render.get();
+                ms[i] = (System.nanoTime() - p0) / 1_000_000;
             }
-            return (System.nanoTime() - p0) / 5_000_000;
+            return ms;
         });
-        System.out.println("    a paint of the grid of 6,000 columns: " + paintMs + " ms");
+        long[] sorted = paints.clone();
+        java.util.Arrays.sort(sorted);
+        long paintMs = sorted[sorted.length / 2];
+        System.out.println("    a paint of the grid of 6,000 columns: " + paintMs + " ms (median of "
+                + java.util.Arrays.toString(paints) + ")");
         // 8 ms here; 115 ms when every cell of the 6,000 was drawn
-        assertTrue(paintMs < 80, "a paint took " + paintMs + " ms: are cells off screen drawn?");
+        assertTrue(paintMs < 80, "a paint took " + paintMs + " ms: are cells off screen drawn? " + java.util.Arrays.toString(paints));
         int far = onEdt(() -> mv.xForCellForTest("metric_disk_0500"));
         assertTrue(far > canvas.getWidth(), "off to the right at first: " + far);
         onEdt(() -> {
