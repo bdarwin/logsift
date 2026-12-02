@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2
+
+- **Logsift froze while signing in to Copilot:** Copilot's question whether to keep the sign-in in a file came as a window that blocked all of Logsift, and it could open behind the browser you were signing in with, so Logsift looked frozen until it was found. The question is now in the assistant itself, and Logsift keeps working meanwhile. Opening the browser no longer holds the window up either.
+- **Dropping files on the window:** the drop now finishes at once and the files open right after. Explorer waits until a drop is done, so a slow open, or the question what to do with two files, held both Explorer and Logsift up.
+- **When Logsift stops answering:** it writes where its own code was to `ui-stalls.log` in its folder (no log contents), at once and every 30 seconds while it lasts, so a hang that ends with closing Logsift by force still leaves a trace to report.
+
 ## 1.5.1
 
 - **The find bar remembers your last search:** **Ctrl+F** (⌘F) with nothing selected now opens with your last search, from any log and after Logsift restarts. It's selected, so typing replaces it, and Enter searches for it again; text selected in the log still comes first. The search icon at the start of the box lists your last 15 searches with their options (**Aa**, **W**, **.\***), and **↑** / **↓** in the box step through them. **F3** in a log you haven't searched yet goes to the last search's next match. **Search in Folder** remembers its own last search and recent ones the same way.
