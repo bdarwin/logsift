@@ -4792,6 +4792,9 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         } else if (fb.typedQuery() != null) {
             t.openFindBar(null); // the last search again
             ok = true;
+        } else if (FindBar.lastSearch() != null) {
+            t.openFindBar(null); // the last search of any log (a selection still wins)
+            ok = fb.session() != null || fb.next(forward); // ... goes to its next match
         } else {
             ok = false;
         }

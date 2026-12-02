@@ -166,6 +166,7 @@ final class HelpSupport {
         rows.add(new String[] {"Find bar", "Next / previous match", "Enter / Shift+Enter"});
         rows.add(new String[] {"Find bar", "Find All", menu + "Enter"});
         rows.add(new String[] {"Find bar", "Close the find bar", "Esc"});
+        rows.add(new String[] {"Find bar", "Recent searches", "↑ / ↓"});
         rows.add(new String[] {"Folder search", "Search / stop", "Enter / Esc"});
         rows.add(new String[] {"Log", "Copy selected text", menu + "C"});
         rows.add(new String[] {"Log", "Select all", menu + "A"});

@@ -90,6 +90,10 @@ final class FolderSearchTab extends JPanel {
         folder.setText(startFolder == null ? PREFS.get("fs.folder", System.getProperty("user.home"))
                 : startFolder.toString());
         find.setText(text == null ? "" : text);
+        SearchQuery last = SearchHistory.FOLDER.last();
+        if (text == null && last != null) {
+            setFind(last); // the last folder search, selected when the box gets the cursor
+        }
         add(buildForm(), BorderLayout.NORTH);
         JPanel center = new JPanel(new BorderLayout());
         center.add(buildResultsBar(), BorderLayout.NORTH);
@@ -139,6 +143,7 @@ final class FolderSearchTab extends JPanel {
         inField.add(wholeWord);
         inField.add(regex);
         find.putClientProperty("JTextField.trailingComponent", inField);
+        SearchHistory.FOLDER.install(find, this::typedQuery, this::setFind);
         find.addActionListener(e -> startSearch());
         folder.addActionListener(e -> startSearch());
         names.addActionListener(e -> startSearch());
@@ -300,6 +305,26 @@ final class FolderSearchTab extends JPanel {
         names.setText(fileNames);
     }
 
+    /** The search in the Find box, or null when it is empty. */
+    private SearchQuery typedQuery() {
+        String t = find.getText();
+        return t.isEmpty() ? null
+                : new SearchQuery(t, matchCase.isSelected(), regex.isSelected(), wholeWord.isSelected());
+    }
+
+    /** Puts a search (text and options) in the Find box, without starting it. */
+    private void setFind(SearchQuery q) {
+        find.setText(q.text());
+        matchCase.setSelected(q.matchCase());
+        wholeWord.setSelected(q.wholeWord());
+        regex.setSelected(q.regex());
+    }
+
+    /** The text in the Find box (for tests). */
+    String findTextForTest() {
+        return find.getText();
+    }
+
     void search(Path dir, String fileNames, SearchQuery q) {
         folder.setText(dir.toString());
         names.setText(fileNames);
@@ -344,6 +369,7 @@ final class FolderSearchTab extends JPanel {
         PREFS.put("fs.names", names.getText());
         PREFS.putBoolean("fs.sub", subfolders.isSelected());
         PREFS.putBoolean("fs.zip", archives.isSelected());
+        SearchHistory.FOLDER.add(q);
         FolderSearch old = search;
         if (old != null) {
             old.close();

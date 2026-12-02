@@ -15,7 +15,7 @@ description: Searching every file in a folder, inside zips and .gz files too, an
 - **Folder** (or a `.zip`), with **Browse…**. It starts with the current log's folder.
 - **Files:** name patterns, separated by `;` or spaces. The default is `*.log;*.txt;*.out`; empty means all files. Rotated logs count as the log they came from: `*.log` also finds `app.log.1`, `app.log.2026-10-21` and `app.log.2.gz`.
 - **Subfolders** and **Inside .gz / .zip** (both on): look in subfolders, and inside archives, also zips inside zips (up to 5 levels deep).
-- **Find**, with **Aa** (match case), **W** (whole word) and **.\*** (regular expression). **Search** (or Enter) starts; **Stop** (or Esc) stops.
+- **Find**, with **Aa** (match case), **W** (whole word) and **.\*** (regular expression). **Search** (or Enter) starts; **Stop** (or Esc) stops. A new search tab starts with your last folder search filled in (unless it came from the find bar, with its text). The search icon at the start of the box lists your recent folder searches, and **↑** / **↓** step through them.
 
 Logsift remembers these for next time. All files are searched in parallel; binary files are skipped. Results appear while the search runs, and the status says how many files had matches: *1,204 matching lines in 7 of 42 files*.
 

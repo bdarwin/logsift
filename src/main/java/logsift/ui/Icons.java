@@ -36,6 +36,13 @@ final class Icons {
         return icon;
     }
 
+    /** The icon {@code icons/<name>.svg} at another size, in the text color. */
+    static Icon of(String name, int size) {
+        FlatSVGIcon icon = new FlatSVGIcon("logsift/icons/" + name + ".svg", size, size);
+        icon.setColorFilter(TEXT_COLOR);
+        return icon;
+    }
+
     /** The icon {@code icons/<name>.svg} in one color (for example red for errors). */
     static Icon of(String name, Color color, int size) {
         FlatSVGIcon icon = new FlatSVGIcon("logsift/icons/" + name + ".svg", size, size);

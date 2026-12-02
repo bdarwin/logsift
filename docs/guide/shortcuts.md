@@ -39,6 +39,7 @@ On macOS, use ⌘ where this page says Ctrl, unless it says otherwise.
 | Next / previous match anywhere | F3 / Shift+F3 (also ⌘G / ⇧⌘G on macOS) |
 | Find All | Ctrl+Enter in the find bar |
 | Close the find bar | Esc |
+| Recent searches, in the find bar or Search in Folder's Find box | ↑ / ↓ |
 | Close the selected Find results search | Shift+Esc |
 | Matching lines only / all lines | Ctrl+Shift+H |
 | In Find results: fold or open a search | Click its header, or Enter / ← / → |

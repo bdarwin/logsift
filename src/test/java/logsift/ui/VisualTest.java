@@ -9674,6 +9674,206 @@ class VisualTest {
         });
     }
 
+    @Test
+    @Order(68)
+    void findBarRemembersTheLastSearch() throws Exception {
+        // Ctrl+F in another log, or after a restart: the last search is there, with the recent ones under ↑ / its icon
+        Path box = Files.createDirectories(dir.resolve("search-history"));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 400; i++) {
+            sb.append(String.format("2026-10-21 10:%02d:%02d.000 ", i / 60 % 60, i % 60))
+                    .append(i % 50 == 7 ? "ERROR [pool-1] c.a.db.Pool - connection refused by db-2:5432"
+                            : i % 30 == 11 ? "WARN  [http-3] c.a.api.Client - read timeout after 30000 ms"
+                            : "INFO  [http-1] c.a.api.Orders - 200 OK in " + (i % 90) + " ms")
+                    .append('\n');
+        }
+        Path a = box.resolve("history-a.log");
+        Path b = box.resolve("history-b.log");
+        Files.writeString(a, sb.toString());
+        Files.writeString(b, sb.toString());
+        int tabs0 = onEdt(() -> frame.tabsForTest().getTabCount());
+        onEdt(() -> {
+            frame.openFile(a);
+            return null;
+        });
+        LogTab ta = waitForTab("history-a.log");
+        waitFor(() -> {
+            try {
+                return onEdt(() -> !ta.document().isIndexing() && ta.document().lineCount() >= 400);
+            } catch (Exception e) {
+                return false;
+            }
+        }, 30_000, "the first log");
+        onEdt(() -> {
+            SearchHistory.FIND.clear();
+            SearchHistory.FOLDER.clear();
+            return null;
+        });
+        // typing alone is not a search yet; Enter is
+        onEdt(() -> {
+            ta.mainView().goToRow(0, true);
+            frame.openFind();
+            assertEquals("", ta.findBar().text(), "nothing searched yet: an empty box");
+            ta.findBar().field().setText("time");
+            ta.findBar().field().setText("timeout");
+            return null;
+        });
+        waitFor(() -> {
+            try {
+                return onEdt(() -> ta.findBar().countText().endsWith("matches") || ta.findBar().countText().contains(" of "));
+            } catch (Exception e) {
+                return false;
+            }
+        }, 30_000, "the timeouts");
+        assertNull(onEdt(SearchHistory.FIND::last), "as you type: not kept");
+        onEdt(() -> ta.findBar().next(true));
+        assertEquals(SearchQuery.literal("timeout"), onEdt(SearchHistory.FIND::last), "Enter: kept");
+        onEdt(() -> {
+            ta.findBar().close();
+            return null;
+        });
+
+        // another log: Ctrl+F shows the last search, selected, without moving the log
+        onEdt(() -> {
+            frame.openFile(b);
+            return null;
+        });
+        LogTab tb = waitForTab("history-b.log");
+        waitFor(() -> {
+            try {
+                return onEdt(() -> !tb.document().isIndexing() && tb.document().lineCount() >= 400);
+            } catch (Exception e) {
+                return false;
+            }
+        }, 30_000, "the second log");
+        onEdt(() -> {
+            tb.mainView().goToRow(0, true);
+            frame.openFind();
+            return null;
+        });
+        settle();
+        assertEquals("timeout", onEdt(() -> tb.findBar().text()), "the last search, from the other log");
+        assertEquals("timeout", onEdt(() -> tb.findBar().field().getSelectedText()), "selected: typing replaces it");
+        assertNull(onEdt(() -> tb.findBar().session()), "not run until Enter");
+        assertEquals(0L, (long) onEdt(tb::currentLine), "the log stays where it was");
+        // Enter searches for it
+        onEdt(() -> tb.findBar().next(true));
+        waitFor(() -> {
+            try {
+                return onEdt(() -> tb.findBar().countText().startsWith("1 of"));
+            } catch (Exception e) {
+                return false;
+            }
+        }, 30_000, "the first timeout");
+        assertEquals(11L, (long) onEdt(tb::currentLine), "Enter goes to the first match");
+
+        // a search that ran and is left with Esc counts too
+        onEdt(() -> {
+            tb.findBar().field().setText("refused");
+            return null;
+        });
+        waitFor(() -> {
+            try {
+                return onEdt(() -> tb.findBar().countText().equals("2 of 8")); // the 8 refusals, from line 11 on
+            } catch (Exception e) {
+                return false;
+            }
+        }, 30_000, "the refusals");
+        onEdt(() -> {
+            tb.findBar().close();
+            return null;
+        });
+        assertEquals(List.of(SearchQuery.literal("refused"), SearchQuery.literal("timeout")),
+                onEdt(SearchHistory.FIND::entries), "most recent first");
+        // kept in the settings: a new start reads them back
+        assertEquals(List.of(SearchQuery.literal("refused"), SearchQuery.literal("timeout")),
+                new SearchHistory("find").entries());
+
+        // ↑ / ↓ in the box: the recent searches, then back to what was typed
+        onEdt(() -> {
+            frame.openFind();
+            return null;
+        });
+        assertEquals("refused", onEdt(() -> tb.findBar().text()));
+        java.util.function.Consumer<String> key = name -> {
+            try {
+                onEdt(() -> {
+                    var f = tb.findBar().field();
+                    f.getActionMap().get(f.getInputMap().get(javax.swing.KeyStroke.getKeyStroke(
+                            name.equals("up") ? java.awt.event.KeyEvent.VK_UP : java.awt.event.KeyEvent.VK_DOWN, 0)))
+                            .actionPerformed(new java.awt.event.ActionEvent(f, 0, name));
+                    return null;
+                });
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        };
+        key.accept("up");
+        assertEquals("timeout", onEdt(() -> tb.findBar().text()), "↑: the search before");
+        key.accept("down");
+        assertEquals("refused", onEdt(() -> tb.findBar().text()), "↓: back");
+
+        // the search icon is a button with the list
+        javax.swing.JPopupMenu menu = onEdt(() -> {
+            javax.swing.JButton button = tb.findBar().history().button;
+            assertTrue(button.isShowing(), "the recent searches button, in the box");
+            javax.swing.JPopupMenu m = tb.findBar().history().menu();
+            m.show(button, 0, button.getHeight());
+            return m;
+        });
+        settle();
+        // the window with the list drawn over it (a popup may be a window of its own)
+        BufferedImage withMenu = onEdt(() -> {
+            var root = frame.getRootPane();
+            BufferedImage im = new BufferedImage(root.getWidth(), root.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = im.createGraphics();
+            root.printAll(g);
+            java.awt.Point at = menu.getLocationOnScreen();
+            java.awt.Point r0 = root.getLocationOnScreen();
+            g.translate(at.x - r0.x, at.y - r0.y);
+            menu.printAll(g);
+            g.dispose();
+            return im;
+        });
+        ImageIO.write(withMenu, "png", shots.resolve("135-find-bar-recent-searches.png").toFile());
+        onEdt(() -> {
+            assertEquals("timeout", ((javax.swing.JMenuItem) menu.getComponent(1)).getText());
+            ((javax.swing.JMenuItem) menu.getComponent(1)).doClick();
+            menu.setVisible(false);
+            return null;
+        });
+        assertEquals("timeout", onEdt(() -> tb.findBar().text()), "a click puts it back in the box");
+
+        // text selected in the log still wins over the last search
+        onEdt(() -> {
+            tb.findBar().close();
+            tb.openFindBar("db-2");
+            return null;
+        });
+        assertEquals("db-2", onEdt(() -> tb.findBar().text()));
+
+        // Search in Folder remembers its own last search
+        onEdt(() -> {
+            tb.findBar().close();
+            tb.findBar().clear();
+            return null;
+        });
+        FolderSearchTab fs1 = onEdt(() -> {
+            FolderSearchTab t = frame.openFolderSearch(box, null);
+            t.search(box, "*.log", new SearchQuery("pool-1", true, false, false));
+            return t;
+        });
+        assertTrue(onEdt(fs1::search).awaitDone(30_000));
+        FolderSearchTab fs2 = onEdt(() -> frame.openFolderSearch(box, null));
+        assertEquals("pool-1", onEdt(fs2::findTextForTest), "the last folder search, ready to run again");
+        onEdt(() -> {
+            while (frame.tabsForTest().getTabCount() > tabs0) {
+                frame.closeTab(frame.tabsForTest().getTabCount() - 1);
+            }
+            return null;
+        });
+    }
+
     /** Cells as shown, with a missing trailing value as empty. */
     private static String[] padded(String[] cells, int n) {
         String[] out = java.util.Arrays.copyOf(cells, n);

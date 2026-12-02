@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- **The find bar remembers your last search:** **Ctrl+F** (⌘F) with nothing selected now opens with your last search, from any log and after Logsift restarts. It's selected, so typing replaces it, and Enter searches for it again; text selected in the log still comes first. The search icon at the start of the box lists your last 15 searches with their options (**Aa**, **W**, **.\***), and **↑** / **↓** in the box step through them. **F3** in a log you haven't searched yet goes to the last search's next match. **Search in Folder** remembers its own last search and recent ones the same way.
+
 ## 1.5.0
 
 - **Signing in to Copilot from the assistant:** after GitHub's page said *authorized*, the assistant could go straight back to **Sign In**. It connected through a new Copilot that didn't see the sign-in yet. It now asks the Copilot that just signed in. With several GitHub accounts it uses the one you authorized. Where Copilot can't use the computer's credential store (it said *consent needed* for plain text), Logsift asks whether Copilot may keep the sign-in in a file in your `.copilot` folder, as its `/login` does then. When a sign-in still doesn't stay, the assistant says why, and `sign-in.log` in Logsift's `chat` folder has each step (no tokens).

@@ -8,7 +8,7 @@ description: The find bar, Find All, several searches at once with their colours
 
 ## The find bar
 
-**Ctrl+F** (⌘F on macOS), or **Find** in the log's bar, opens a find bar at the top of the log, with the selected text filled in.
+**Ctrl+F** (⌘F on macOS), or **Find** in the log's bar, opens a find bar at the top of the log, with the selected text filled in. With nothing selected, it has your last search instead, from any log and also after Logsift restarts (a log you already searched in keeps its own). It's selected, so typing replaces it, and **Enter** searches for it again.
 
 ![The find bar at the top of a log: matches lit up, 1 of 31](../screenshots/find-bar.png)
 
@@ -22,6 +22,7 @@ description: The find bar, Find All, several searches at once with their colours
 - **Filter ▾** turns the search into a filter: **Show Only Matching Lines**, **Hide Matching Lines** or **Color Matching Lines** (see [Filters](filters.md)).
 - The folder button searches for it in a whole folder, zips included (see [Folder search](folder-search.md)).
 - **Esc** closes the bar. The text is kept for next time.
+- **Recent searches:** click the search icon at the start of the box (the one with a small arrow) for your last 15 searches, with the options they had (**Aa**, **W**, **.\***). Click one to search for it again. **↑** and **↓** in the box step through them too. **Clear Recent Searches** at the bottom of the list empties it. A search counts once you press Enter, Find All or a filter, or leave the box with its matches shown, not at every letter you type.
 
 ## Find All and the results
 

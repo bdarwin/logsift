@@ -87,6 +87,7 @@ final class FindBar extends JPanel {
     private final JToggleButton regex = MainFrame.toggle(".*", "Regular expression");
     private final JLabel count = new JLabel();
     private final Timer typing;
+    private final SearchHistory.Browser history;
     private final AtomicBoolean updateQueued = new AtomicBoolean();
     private SearchSession session;
     private SearchQuery query;
@@ -103,8 +104,22 @@ final class FindBar extends JPanel {
                 BorderFactory.createEmptyBorder(3, 6, 3, 6)));
 
         field.putClientProperty("JTextField.placeholderText", "Find in this log");
-        field.putClientProperty("JTextField.leadingIcon", Icons.find());
         field.putClientProperty("JTextField.showClearButton", true);
+        history = SearchHistory.FIND.install(field, this::typedQuery, q -> {
+            matchCase.setSelected(q.matchCase());
+            wholeWord.setSelected(q.wholeWord());
+            regex.setSelected(q.regex());
+            field.setText(q.text());
+            typing.restart(); // also when only the options changed
+        });
+        field.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                if (!e.isTemporary()) {
+                    rememberShown(); // looked at the matches: a real search
+                }
+            }
+        });
         JToolBar inField = new JToolBar();
         inField.setFloatable(false);
         inField.setOpaque(false);
@@ -154,7 +169,10 @@ final class FindBar extends JPanel {
             m.show(filter, 0, filter.getHeight());
         });
         JButton folder = button(Icons.of("folder-search"), "Search for this in a folder ("
-                + (MainFrame.isMac() ? "⇧⌘F" : "Ctrl+Shift+F") + ")", () -> host.searchInFolder(field.getText()));
+                + (MainFrame.isMac() ? "⇧⌘F" : "Ctrl+Shift+F") + ")", () -> {
+                    remember(typedQuery());
+                    host.searchInFolder(field.getText());
+                });
         JButton close = button(Icons.of("x"), "Close (Esc)", this::close);
         for (JButton b : new JButton[] {all, filter}) {
             b.putClientProperty("JButton.buttonType", "toolBarButton");
@@ -207,7 +225,11 @@ final class FindBar extends JPanel {
 
     // ---------------------------------------------------------------- opening and closing
 
-    /** Shows the bar and puts the cursor in it; {@code text} (if not null) becomes the search. */
+    /**
+     * Shows the bar and puts the cursor in it; {@code text} (if not null) becomes the search.
+     * Without one, an empty box gets the last search (of any log, also from before a restart),
+     * selected: typing replaces it, Enter searches for it again.
+     */
     void open(String text) {
         boolean was = isVisible();
         setVisible(true);
@@ -215,7 +237,12 @@ final class FindBar extends JPanel {
             field.setText(text);
             restart();
         } else if (!was && !field.getText().isEmpty()) {
-            restart(); // the last search again
+            restart(); // this log's last search again
+        } else if (text == null && field.getText().isEmpty()) {
+            SearchQuery last = SearchHistory.FIND.last();
+            if (last != null) {
+                setQuery(last); // shown, not run yet: the log stays where it is
+            }
         }
         revalidate();
         field.requestFocusInWindow();
@@ -224,6 +251,7 @@ final class FindBar extends JPanel {
 
     /** Hides the bar; its highlights go away (the text stays for next time). */
     void close() {
+        rememberShown();
         typing.stop();
         stopSession();
         setVisible(false);
@@ -261,6 +289,36 @@ final class FindBar extends JPanel {
 
     JTextField field() {
         return field;
+    }
+
+    /** The last search of the find bar (of any log), or null. */
+    static SearchQuery lastSearch() {
+        return SearchHistory.FIND.last();
+    }
+
+    /** Up / Down and the recent searches list (for tests). */
+    SearchHistory.Browser history() {
+        return history;
+    }
+
+    /** Adds a search to the recent ones, if it is one (not empty, a valid regex). */
+    private static void remember(SearchQuery q) {
+        if (q == null) {
+            return;
+        }
+        try {
+            q.toPattern();
+        } catch (PatternSyntaxException e) {
+            return;
+        }
+        SearchHistory.FIND.add(q);
+    }
+
+    /** The search that ran and is still in the box, if any, becomes a recent one. */
+    private void rememberShown() {
+        if (session != null && query != null && query.equals(typedQuery())) {
+            SearchHistory.FIND.add(query);
+        }
     }
 
     /** The search in the box, or null when it is empty. */
@@ -370,6 +428,7 @@ final class FindBar extends JPanel {
 
     /** Goes to the next (or previous) match from the selected line, wrapping around. */
     boolean next(boolean forward) {
+        remember(typedQuery());
         if (typing.isRunning() || session == null || !query.equals(typedQuery())) {
             if (typedQuery() == null) {
                 return false;
@@ -472,6 +531,7 @@ final class FindBar extends JPanel {
             Toolkit.getDefaultToolkit().beep();
             return;
         }
+        remember(q);
         host.findAll(q);
     }
 
@@ -486,6 +546,7 @@ final class FindBar extends JPanel {
             Toolkit.getDefaultToolkit().beep();
             return;
         }
+        remember(q);
         host.filter(q, action);
         close(); // the filter's color shows the lines now
     }
