@@ -218,7 +218,12 @@ The file is plain JSON, if you prefer to write it by hand:
 | **thread_dump** | A thread dump of a running JVM, **after you say yes**: its threads by state, deadlocks, who blocks whom, the biggest groups doing the same. The whole dump becomes a log to read |
 | **heap_histogram** | A running JVM's objects counted by class, **as you allow** (asked by default), without a full GC: what takes the memory. Refused on a heap bigger than you allow (8 GB) |
 | **heap_dump** | A heap dump (`.hprof`) of a running JVM, **asked every time** (or never, as you choose), saved in `~/.logsift/heap-dumps` for `analyze_heap_dump`. Refused on a heap bigger than you allow, or without room for it |
-| **analyze_heap_dump** | Explains a heap dump file (`.hprof`) as the [Heap Dump tab](heap.md) does: what fills the memory in sentences, the chain of references that keeps it alive, memory that isn't strongly reachable or is wasted on copies and empty collections, the biggest classes. A big dump takes a while: the agent is told to ask again. Logsift reads dumps you have; it never takes one |
+| **analyze_heap_dump** | Explains a heap dump file (`.hprof`) as the [Heap Dump tab](heap.md) does: what fills the memory in sentences, the chain of references that keeps it alive, memory that isn't strongly reachable or is wasted on copies and empty collections, the biggest classes. Objects come with ids (`obj:52810`) for the tools below. A big dump takes a while: the agent is told to ask again; it is read once for all the heap tools. Logsift reads dumps you have; it never takes one |
+| **heap_why_alive** | Why an object of a heap dump is alive, as **Why is it alive?** shows it: the shortest chain of references from a GC root, the reference to cut, and who holds it. For an object id, or the biggest object of a class |
+| **heap_objects** | The biggest objects of a heap dump, or what one object holds, biggest first, with their ids to go deeper; a page at a time |
+| **heap_waste** | A heap dump's wasted memory, as its tab shows it: copies of the same strings and empty or mostly empty collections, where they are kept, a sample of each |
+| **heap_classes** | A heap dump's classes: objects, size and what they hold (retained), filtered by name and sorted |
+| **heap_map** | The [map](heap.md#map) of a heap dump, or of what one object holds, in words: nested boxes, biggest first, three levels deep |
 | **compare_heap_dumps** | Two heap dumps of the same program taken some time apart, as the Heap compare tab: what grew and what keeps it alive (a static field, a cache, a collection), then each class's objects and bytes before and after. How agents find a memory leak |
 | **compare_histograms** | The quick leak check: two heap histograms some minutes apart (from `heap_histogram`, `jcmd GC.class_histogram` or `jmap -histo`), the classes that grew most and those that shrank |
 | **compare_profiles** | Two profiles of the same program (`.jfr` or collapsed stacks), say before and after a release: the methods whose share of time, allocations or lock waits grew or shrank. Shares compare fairly even when the recordings differ in length |
@@ -247,6 +252,8 @@ From a crash file the agent gets only the explanation: stacks, modules and facts
 
 Long answers are cut, and say where. Slow work, such as a first look at a multi-GB log, goes on in the background. The agent is told to ask again in a few seconds.
 
+Every heap tool also takes a dump on a server: `server` (`deploy@prod-7`, `prod-7:2222`) and the dump's full path there. You are asked before Logsift signs in to look, then before it reads the dump there (with what that takes on the machine) or, with `on_server=copy_here`, copies it to this computer. See [Heap: for AI agents](heap.md#for-ai-agents).
+
 ## Ready-made tasks
 
 Logsift also offers tasks that tell the agent how to go about a job, step by step, with which tools. It asks for evidence: line numbers, times and counts. Agents that support MCP prompts show them as commands. In VS Code's Copilot Chat, type `/` and look for `mcp.logsift.…`.
@@ -255,6 +262,7 @@ Logsift also offers tasks that tell the agent how to go about a job, step by ste
 |---|---|---|
 | **investigate** | the problem in your words, and where (optional) | Finds the logs, insights and root causes, errors over time, the lines around the first error, one failing request end to end |
 | **explain_crash** | the crash file, and the logs around it (optional) | Explains the dump or `hs_err` file, the other threads and libraries, and what the logs show just before |
+| **explain_heap_dump** | the heap dump's path, and its server (optional) | What fills the heap, why the biggest suspect is alive, what it holds, and the wasted memory |
 | **compare_runs** | the bad run's log and the good run's | What's new or different in the bad run, and when they diverge |
 | **find_slow** | a service or log | Durations and percentiles over time, the slowest requests followed end to end, GC and threads for Java |
 | **health_check** | a service or log | A short report: healthy or not, and the top three things to look at |
@@ -320,12 +328,19 @@ try (LogsiftTools logsift = LogsiftTools.builder()
 
 `LogsiftTools` is `logsift.embed.LogsiftTools`. One instance keeps open logs (handles like `log:1`) between calls, and several threads may call it at once. `serveMcp(in, out)` speaks MCP over your own streams instead.
 
+**Big files and heap dumps.** A tool's first look at a big log or heap dump goes on in the background: the call answers *"Still reading … Call the same tool again in a few seconds."* (`r.outcome()` is `still working`, not an error). Give that to the model, or call again yourself with the same arguments; `waitMillis` on the builder sets how long a call waits first. A heap dump is read once per `LogsiftTools` and kept open for all the heap tools (at most two at a time, each closed after 10 minutes unused, all of them by `close()`); its objects keep the same ids (`obj:52810`) between calls.
+
+**Dumps on a server.** A heap tool with `server` signs in over SSH with the person's own key and a host already in `~/.ssh/known_hosts`, and only after your approver says yes: once to look at the server, then to read the dump there (what it takes on that machine is in `detail`) or to copy it here. Without an approver it's refused, and nothing connects. Logsift removes nothing on the server; it stops the reader it started when the dump is closed.
+
 **The guide.** Small models do much better with instructions. `guide()` in Java, the `guide` tool over MCP and `logsift-mcp skill` give the same text: which tool for which question, the order to call them in, an example call for every tool, and the mistakes to avoid.
 
 ## What it can't do
 
 - Replace, move or delete any file. Without **Let agents change things**, change anything at all.
-- Run commands, or connect to servers by itself. A thread dump, heap histogram or heap dump happens only as you allow under [Running JVMs](#running-jvms). Over SSH it signs in with your key and a server you already trust; the assistant asks for anything missing. A recording only as you allow, and only Flight Recorder: never async-profiler or method tracing.
+- Run commands, or connect to servers by itself. A thread dump, heap histogram or heap dump happens only as you allow under [Running JVMs](#running-jvms). Over SSH it signs in with your key and a server you already trust; the assistant asks for anything missing. A recording only as you allow, and only Flight Recorder: never async-profiler or method tracing. A heap dump on a server is read there or copied here only after you say yes, each time.
+- Remove anything on a server: a heap dump read there stays, and so does a copy that was stopped.
+- Read a compressed heap dump (`.hprof.gz`) directly: unpack it first. Compare two heap dumps on a server (`compare_heap_dumps` reads dumps on this computer), or copy a dump from one server to another (in the window: **Copy to Another Machine…**).
+- Keep a heap dump open between runs from a terminal (`logsift-mcp run`): each run reads it again. Over MCP, the assistant and the Java API keep it open for the session.
 - Read outside your home folder, or outside the folders listed under **Folders agents may read**. The current folder also counts when it is outside your home folder.
 - Read files that hold keys or passwords, even through a link:
   - `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.docker`;

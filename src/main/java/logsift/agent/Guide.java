@@ -75,6 +75,16 @@ public final class Guide {
         put("heap_dump", "save a heap dump of a running program (asks the person)", args("jvm", "jvm:1"));
         put("analyze_heap_dump", "explain a heap dump: biggest classes, leaks", args("path",
                 "~/dumps/orders.hprof"));
+        put("heap_why_alive", "why an object of the dump is alive: the chain from a GC root", args("path",
+                "~/dumps/orders.hprof", "object", "obj:52810"));
+        put("heap_objects", "what an object holds, biggest first (without object: the biggest objects)", args("path",
+                "~/dumps/orders.hprof", "object", "obj:52810", "limit", 20));
+        put("heap_waste", "memory spent on copies of strings and empty collections", args("path",
+                "~/dumps/orders.hprof"));
+        put("heap_classes", "the classes whose objects hold the most, filtered by name", args("path",
+                "~/dumps/orders.hprof", "filter", "Session", "sort", "retained"));
+        put("heap_map", "the map of the heap in words: what fills it, three levels deep", args("path",
+                "~/dumps/orders.hprof"));
         put("network_check", "how Logsift reaches the internet (proxy)", args("url",
                 "https://logs.example.com/app.log"));
         put("assistant_audit", "questions the in-window assistant was asked", args("days", 7));
@@ -258,7 +268,12 @@ public final class Guide {
         row(b, tools, "\"Explain this GC log\"", "analyze_gc", "pauses, heap after GC, problems");
         row(b, tools, "\"Are threads stuck?\" (dump file)", "analyze_threads", "deadlocks, blocked, busy");
         row(b, tools, "\"Compare these thread dumps\"", "compare_thread_dumps", "what stayed stuck between dumps");
-        row(b, tools, "\"Explain this heap dump\"", "analyze_heap_dump", "biggest classes, suspects");
+        row(b, tools, "\"Explain this heap dump\"", "analyze_heap_dump", "biggest classes, suspects, object ids");
+        row(b, tools, "\"Why is this object still in memory?\"", "heap_why_alive", "`object=obj:…` or `class=`");
+        row(b, tools, "\"What does it hold?\" / the biggest objects", "heap_objects", "drill down with the ids; `skip` pages");
+        row(b, tools, "\"Is memory wasted?\" (heap dump)", "heap_waste", "duplicate strings, empty collections");
+        row(b, tools, "\"Which classes take the memory?\" (heap dump)", "heap_classes", "`filter`, `sort=retained`");
+        row(b, tools, "\"What fills the heap?\" as a map", "heap_map", "nested boxes, biggest first");
         row(b, tools, "\"What grew between these heap dumps?\"", "compare_heap_dumps", "a leak check");
         row(b, tools, "\"What grew between these histograms?\"", "compare_histograms", "a leak check without a dump");
         row(b, tools, "\"Explain this profile\"", "analyze_profile", "hottest methods");
@@ -308,6 +323,16 @@ public final class Guide {
                 2. `thread_dump` (stuck?) or `heap_histogram` (memory?). The person is asked each time; if they \
                 say no, accept it and don't ask again unless they want you to.
                 3. Twice a few minutes apart, then `compare_histograms`: what keeps growing is the leak suspect.
+
+                **A heap dump file (.hprof): "what is leaking?"**
+                1. `analyze_heap_dump` with `path`: what fills the heap, with object ids (`obj:52810`). A big dump \
+                says "Still reading": call again; it is read once for all the heap tools.
+                2. `heap_why_alive` with `object=` an id from step 1 (or `class=`): the chain of references from a \
+                GC root. The reference to cut is usually the collection that keeps adding.
+                3. `heap_objects` with `object=` the same id: what it holds, biggest first; go deeper with the ids.
+                4. `heap_waste` for memory spent on copies of strings and empty collections.
+                A dump on a server: the same calls with `server=deploy@prod-7` and the full `path` there. The person \
+                is asked first (connecting, then reading it there or `on_server=copy_here`); if they say no, stop.
 
                 **A crash**
                 1. `analyze_crash` on the file. 2. `crash_threads` (filter by the crashed thread or "lock"). \

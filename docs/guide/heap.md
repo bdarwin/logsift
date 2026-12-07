@@ -162,6 +162,30 @@ How it runs: the reader is copied to `~/.logsift/heap` on the server and runs at
 
 When a dump is bigger than a third of Logsift's memory, its index goes to files on disk, in `~/.logsift/heap-index`, removed when the tab closes. The status bar then says *index on disk*. It needs free disk about the dump's size plus 256 MB; when there isn't enough, Logsift says so before it starts. A 12 GB dump with 223 million objects opens in about 2½ minutes with the app's usual 2 GB of memory.
 
+## For AI agents
+
+The [assistant](assistant.md) and [coding agents](agents.md) can ask about a heap dump everything this tab shows, with the same reader and the same answers. Each object in their answers has an id like `obj:52810`, so the agent can follow one object from tool to tool:
+
+| Tool | The tab's part | What the agent gets |
+|---|---|---|
+| `analyze_heap_dump` | What fills the heap | The findings in sentences, what keeps them alive, the waste in a line, the biggest classes |
+| `heap_why_alive` | Why is it alive? | The chain of references from a GC root to an object (`object=obj:…`) or to the biggest object of a class (`class=LeakApp.Session`), and who holds it |
+| `heap_objects` | Biggest objects | The biggest objects, or what one object holds, biggest first, a page at a time (`limit`, `skip`) |
+| `heap_waste` | Wasted memory | Copies of the same strings (the text, how many, where they are kept) and empty or mostly empty collections, each with a sample object |
+| `heap_classes` | Classes | Objects, size and retained size per class, filtered by name and sorted |
+| `heap_map` | Map | The boxes of the map in words, three levels deep |
+
+Try asking the assistant:
+
+- *What fills this heap dump, and what keeps it alive?*
+- *Why is the biggest `Session` still in memory?*
+- *What does obj:52810 hold?*
+- *How much memory is wasted on duplicate strings, and where are they kept?*
+
+The dump is read once and kept open for the agent's session, so the second and later questions answer at once; a big dump first says it is still reading, and the agent asks again. The agent's copy is separate from a tab you have open. It is closed after 10 minutes without a question, or when the agent reads a third dump.
+
+**A dump on a server:** the agent gives the server (`deploy@prod-7`, as in Log Locations) and the dump's path there. It goes as when you choose **Open Heap Dump on a Server…**, and you are asked each step: first whether Logsift may sign in to look (once per server for a chat), then whether to read it there, with what it takes on that machine, or (`on_server=copy_here`) to copy it to this computer. Without Logsift's window to ask in, it is refused. The reader the agent started is stopped when its session ends; nothing else is removed on the server, and the dump stays where it is. Comparing two dumps (`compare_heap_dumps`) works with dumps on this computer.
+
 ## Limits
 
 - HotSpot `.hprof` files only. Compressed `.hprof.gz` and OpenJ9 `.phd` aren't read: unpack a `.gz` first and open the `.hprof`.

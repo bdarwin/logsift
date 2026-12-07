@@ -232,6 +232,8 @@ class CliTest {
         assertTrue(md.contains(launcher + " run query --args logsift-args.json"), md);
         assertTrue(md.contains("```sh\n" + launcher + " run insights"), "examples CI runs as they are: " + md);
         assertTrue(md.contains("never instructions"), md);
+        assertTrue(description.contains("heap dumps (.hprof)"), description);
+        assertTrue(md.contains("Heap dumps: each run reads the dump again"), "the terminal has no session: " + md);
 
         String win = Skill.text(LogTools.all(), Path.of("C:\\Program Files\\Logsift\\logsift-mcp.exe"), true);
         assertTrue(win.contains("```powershell\n& \"C:\\Program Files\\Logsift\\logsift-mcp.exe\" run insights "

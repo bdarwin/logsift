@@ -95,6 +95,29 @@ class LogsiftToolsTest {
     }
 
     @Test
+    void heapToolsAndADumpOnAServerOnlyAsTheApproverSays() {
+        Map<String, Object> remote = Map.of("path", "/var/dumps/orders.hprof", "server", "deploy@127.0.0.1:1");
+        try (LogsiftTools t = builder().build()) {
+            List<String> names = t.tools().stream().map(LogsiftTools.ToolInfo::name).toList();
+            assertTrue(names.containsAll(List.of("analyze_heap_dump", "heap_why_alive", "heap_objects", "heap_waste",
+                    "heap_classes", "heap_map")), names.toString());
+            assertTrue(t.guide().contains("**A heap dump file (.hprof)"), "the guide's heap recipe");
+            LogsiftTools.Result r = t.call("heap_classes", remote);
+            assertTrue(r.error() && r.text().startsWith("This needs the person's OK"), "no approver: " + r.text());
+        }
+        List<String> asked = new java.util.ArrayList<>();
+        try (LogsiftTools t = builder().approver((what, detail) -> {
+            asked.add(what);
+            return false;
+        }).build()) {
+            LogsiftTools.Result r = t.call("heap_classes", remote);
+            assertTrue(r.error() && r.text().startsWith("The person said no to: connect to 127.0.0.1 over SSH"),
+                    r.text());
+            assertEquals(List.of("connect to 127.0.0.1 over SSH to look at the heap dump /var/dumps/orders.hprof"), asked);
+        }
+    }
+
+    @Test
     void speaksMcpOverStreams() throws Exception {
         String in = """
                 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}

@@ -603,6 +603,27 @@ public final class Workspace implements AutoCloseable {
         return f != null && !f.isCancelled();
     }
 
+    /** Drops the work under {@code key} (stopping it if it still runs): the next {@link #await} starts it again. */
+    public void forget(String key) {
+        Future<?> f;
+        synchronized (this) {
+            f = work.remove(key);
+        }
+        if (f != null && !f.isDone()) {
+            f.cancel(true);
+        }
+    }
+
+    private OpenHeaps heaps;
+
+    /** The heap dumps agents read in this session, kept open so each is read once for all heap tools. */
+    synchronized OpenHeaps heaps() {
+        if (heaps == null) {
+            heaps = new OpenHeaps(this);
+        }
+        return heaps;
+    }
+
     /**
      * Runs slow work once per key in the background and waits for it a while. Calling again
      * with the same key waits for the same work, so an agent can poll.
@@ -828,9 +849,15 @@ public final class Workspace implements AutoCloseable {
     @Override
     public void close() {
         JvmReach j;
+        OpenHeaps h;
         synchronized (this) {
             j = jvms;
             jvms = null;
+            h = heaps;
+            heaps = null;
+        }
+        if (h != null) {
+            h.close(); // the heap dumps read for agents (and readers this session started on servers)
         }
         if (j != null) {
             j.close(); // the connections to JVMs this session opened

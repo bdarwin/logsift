@@ -73,6 +73,24 @@ public final class Prompts {
                                 ): search them for the minutes before the crash time, errors that came first, and the \
                                 input the crashed thread was working on.""" + EVIDENCE
                                 + "\nEnd with: the cause in one sentence, the evidence, and the fix or workaround."),
+                new Prompt("explain_heap_dump", "Explain a heap dump",
+                        "What fills a Java heap dump (.hprof), what keeps it alive, and what to change.",
+                        List.of(new Arg("file", "The heap dump's path (on the server, for one there).", true),
+                                new Arg("server", "Only for a dump on a server: deploy@prod-7 (optional).", false)),
+                        a -> "Explain the heap dump " + or(a, "file", "?") + (a.get("server") == null
+                                || a.get("server").isBlank() ? "" : " on the server " + a.get("server").strip()
+                                + " (pass server= to every heap tool; the person is asked before Logsift connects)")
+                                + """
+                                 with Logsift's tools.
+
+                                1. analyze_heap_dump: what fills the heap, with object ids (obj:123). A big dump takes \
+                                a while: call again when told; every heap tool then uses the same reading.
+                                2. heap_why_alive with object= the biggest suspect's id: the chain of references from a \
+                                GC root, and the reference to cut.
+                                3. heap_objects with object= that id: what it holds, biggest first; go one or two levels \
+                                deeper with the ids it gives.
+                                4. heap_waste: copies of the same strings and empty collections worth fixing.""" + EVIDENCE
+                                + "\nEnd with: what holds the memory, why it is kept, and the change that frees it."),
                 new Prompt("compare_runs", "Compare a bad run with a good one",
                         "What is different in the logs of a run that failed from one that worked.",
                         List.of(new Arg("bad", "The bad run's log (path or name).", true),

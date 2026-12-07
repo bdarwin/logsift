@@ -154,8 +154,8 @@ public final class Skill {
         StringBuilder b = new StringBuilder();
         b.append("---\n");
         b.append("name: ").append(NAME).append('\n');
-        b.append("description: Reads and explains logs, CSV/TSV tables, Java GC logs, thread dumps, crash files "
-                + "(Windows .dmp/.mdmp, Java hs_err_pid) and profiles (.jfr) on this computer, fast on gigabytes. "
+        b.append("description: Reads and explains logs, CSV/TSV tables, Java GC logs, thread dumps, heap dumps "
+                + "(.hprof), crash files (Windows .dmp/.mdmp, Java hs_err_pid) and profiles (.jfr) on this computer, fast on gigabytes. "
                 + "Use it when the user asks about a log or crash file, such as what went wrong, errors and exceptions, "
                 + "when a problem started, slow requests, one request or id across logs, comparing a bad run with "
                 + "a good one, or exact counts with SQL."
@@ -195,6 +195,9 @@ public final class Skill {
         String masked = windows ? "<masked:...>" : "‹masked:…›";
         b.append("""
                 - Slow work (a first look at a multi-GB log) is waited for; it can take a minute.
+                - Heap dumps: each run reads the dump again (a big one takes minutes), so ask for what you need \
+                in few runs: `analyze_heap_dump` first, then `heap_why_alive` or `heap_objects` with an `object=obj:…` \
+                id it gave (ids stay the same for the same file).
                 - `%s tools` lists the tools; `%s tools NAME` shows one tool's arguments.
                 """.formatted(cmd, cmd));
         if (windows) {

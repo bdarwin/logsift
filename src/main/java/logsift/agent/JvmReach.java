@@ -353,6 +353,22 @@ public class JvmReach implements AutoCloseable {
         };
     }
 
+    /**
+     * An SSH connection to a server for a file there (a heap dump), signed in as for the JVMs there:
+     * the person's key and known hosts here; the window asks for what's missing. The caller closes it.
+     *
+     * @param what what it is for, said when the window asks how to sign in: "the heap dump app.hprof"
+     */
+    SshJvms sshTo(LogCatalog.JvmPlace at, String what) throws Exception {
+        Place p = new Place("", what, JvmLink.Kind.SSH, at.host(), at.port(), at.user(), 0, "a file there");
+        RemoteMirror.Target t = sshSignIn(p);
+        if (t == null) {
+            throw new Tool.Failure("No way to sign in to " + p.host() + " over SSH: the person didn't give one.");
+        }
+        return SshJvms.connect(new RemoteMirror.Target(t.host(), t.port(), t.user(), "", t.password(), t.privateKey(),
+                t.passphrase()), knownHosts(), this::trustHost);
+    }
+
     // ---------------------------------------------------------------- what the window adds
 
     /**

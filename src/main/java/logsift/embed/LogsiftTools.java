@@ -29,7 +29,7 @@ import logsift.agent.mcp.McpServer;
  * try (LogsiftTools logsift = LogsiftTools.builder()
  *         .root(Path.of("/var/log/orders"))       // folders the tools may read (default: home folder)
  *         .allowChanges(true)                    // tools that save new files, bookmarks, formats…
- *         .approver((what, detail) -> askThePerson(what, detail))  // thread dumps, heap dumps…
+ *         .approver((what, detail) -> askThePerson(what, detail))  // thread dumps, heap dumps, servers…
  *         .build()) {
  *     for (LogsiftTools.ToolInfo t : logsift.tools()) {
  *         registerWithYourModel(t.name(), t.description(), t.inputSchemaJson());
@@ -40,8 +40,11 @@ import logsift.agent.mcp.McpServer;
  * }</pre>
  *
  * Give your model {@link #guide()} as instructions: it says which tool to use for what, with
- * examples. One instance keeps open logs (handles like {@code log:1}) between calls; it is safe to
- * call from several threads at once.
+ * examples. One instance keeps open logs (handles like {@code log:1}) and heap dumps (read once for
+ * all the heap tools, their objects named {@code obj:123}) between calls; it is safe to call from
+ * several threads at once. A first look at a big log or heap dump answers "Still …" (outcome
+ * {@code still working}): call again with the same arguments. A heap dump on a server ({@code server}
+ * argument) is looked at, read there or copied here only after the approver says yes.
  */
 public final class LogsiftTools implements AutoCloseable {
 

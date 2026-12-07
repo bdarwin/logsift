@@ -289,7 +289,8 @@ class McpServerTest {
                 "top_messages", "metrics", "query", "query_examples", "pivot", "search_folder", "analyze_gc", "analyze_threads", "follow_request",
                 "merge_logs", "analyze_profile", "compare_files", "compare_folders", "compare_logs", "analyze_crash",
                 "crash_threads", "crash_modules", "list_jvms", "thread_dump", "heap_histogram", "heap_dump",
-                "analyze_heap_dump", "network_check", "filter", "timeline", "follow", "list_files", "profile_columns",
+                "analyze_heap_dump", "heap_why_alive", "heap_objects", "heap_waste", "heap_classes", "heap_map",
+                "network_check", "filter", "timeline", "follow", "list_files", "profile_columns",
                 "merge_tables", "show_entry", "compare_heap_dumps", "compare_histograms", "compare_profiles",
                 "compare_thread_dumps", "record_profile", "merge3", "list_bookmarks", "list_log_formats"),
                 tools.stream().map(t -> map(t).get("name")).toList());
@@ -716,7 +717,8 @@ class McpServerTest {
         assertTrue(map(init.get("capabilities")).containsKey("prompts"), init.toString());
         assertTrue(String.valueOf(init.get("instructions")).contains("list_logs"));
         List<Object> prompts = list(map(request("prompts/list", Map.of()).get("result")).get("prompts"));
-        assertEquals(List.of("investigate", "explain_crash", "compare_runs", "find_slow", "health_check"),
+        assertEquals(List.of("investigate", "explain_crash", "explain_heap_dump", "compare_runs", "find_slow",
+                "health_check"),
                 prompts.stream().map(p -> map(p).get("name")).toList());
         for (Object p : prompts) {
             assertFalse(list(map(p).get("arguments")).isEmpty(), String.valueOf(map(p).get("name")));
@@ -731,6 +733,13 @@ class McpServerTest {
         Map<String, Object> missing = map(request("prompts/get", Map.of("name", "explain_crash")).get("result"));
         assertTrue(String.valueOf(map(map(list(missing.get("messages")).get(0)).get("content")).get("text"))
                 .contains("find them with list_logs"), "an optional argument left out");
+        Map<String, Object> heap = map(request("prompts/get", Map.of("name", "explain_heap_dump", "arguments",
+                Map.of("file", "/dumps/orders.hprof", "server", "deploy@prod-7"))).get("result"));
+        String heapText = String.valueOf(map(map(list(heap.get("messages")).get(0)).get("content")).get("text"));
+        assertTrue(heapText.startsWith("Explain the heap dump /dumps/orders.hprof on the server deploy@prod-7 (pass "
+                + "server= to every heap tool"), heapText);
+        assertTrue(heapText.contains("heap_why_alive") && heapText.contains("heap_objects")
+                && heapText.contains("heap_waste"), heapText);
         assertNotNull(request("prompts/get", Map.of("name", "nope")).get("error"));
     }
 

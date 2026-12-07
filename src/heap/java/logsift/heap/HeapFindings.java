@@ -195,7 +195,7 @@ public final class HeapFindings {
     }
 
     /** Where an object is kept: "in static LeakApp.CACHE", "in a local variable in Foo.bar() of thread "main"". */
-    public static String where(HeapDump d, int v) throws IOException {
+    public static String where(HeapModel d, int v) throws IOException {
         List<HeapDump.Step> path = d.pathFromRoot(v);
         if (path.isEmpty()) {
             return "(not strongly reachable)";
@@ -203,12 +203,15 @@ public final class HeapFindings {
         StringBuilder sb = new StringBuilder();
         HeapDump.Step first = path.get(0);
         int i = 1;
-        if (d.isClassObject(first.node()) && path.size() > 1 && path.get(1).via().startsWith("static ")) {
+        // a dump read on a server says a class object only by its description ("class Foo")
+        boolean classObject = d instanceof HeapDump ? ((HeapDump) d).isClassObject(first.node())
+                : d.describe(first.node()).startsWith("class ");
+        if (classObject && path.size() > 1 && path.get(1).via().startsWith("static ")) {
             String cls = d.describe(first.node()).substring("class ".length());
             sb.append("in static ").append(HeapWaste.simple(cls)).append('.')
                     .append(path.get(1).via().substring("static ".length()));
             i = 2;
-        } else if (d.isClassObject(first.node())) {
+        } else if (classObject) {
             sb.append("in ").append(shorten(d.describe(first.node())));
         } else {
             sb.append("in ").append(first.via());

@@ -436,7 +436,7 @@ final class ChatEntryView extends JPanel {
             l.add(OPEN_QUERY);
         } else if ("analyze_gc".equals(m.tool()) && a.get("log") != null) {
             l.add(SHOW_GC);
-        } else if ("analyze_heap_dump".equals(m.tool()) && a.get("path") != null) {
+        } else if (HEAP_TOOLS.contains(m.tool()) && a.get("path") != null && a.get("server") == null) {
             l.add(OPEN_HEAP);
         }
         l.add(COPY);
@@ -448,6 +448,9 @@ final class ChatEntryView extends JPanel {
     static final String OPEN_QUERY = "Open in Query";
     static final String SHOW_GC = "Show GC Charts";
     static final String OPEN_HEAP = "Open Heap Dump";
+    /** The tools on a heap dump file: their step offers to open it in its tab (one on a server: not from here). */
+    static final java.util.Set<String> HEAP_TOOLS = java.util.Set.of("analyze_heap_dump", "heap_why_alive",
+            "heap_objects", "heap_waste", "heap_classes", "heap_map");
     static final String COPY = "Copy";
 
     Map<String, Object> args() {
