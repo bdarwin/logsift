@@ -28,7 +28,7 @@ Connect to a JVM (see [JVM connections](jvm.md)), then click **Heap…** in its 
 - **From a log:** when a JVM started with `-XX:+HeapDumpOnOutOfMemoryError` runs out of memory, it prints `Dumping heap to java_pid4242.hprof ...`. Right-click that line or the `OutOfMemoryError` line → **Open the Heap Dump**, or click **Open Heap Dump** on the known problem in [Insights](insights.md). Logsift looks where the log says the dump went, and next to the log. For a log read over SSH it offers **Copy Here** or **Read It There…** (see [On a server](#a-dump-on-a-server)).
 - Opening the same file again goes to its tab.
 
-While it reads, the tab shows the stage (*Reading the heap dump*, *Linking objects*, *Finding what holds what*, *Finding why objects are alive*) with a progress bar and **Cancel**. A dump of several GB takes a minute or more.
+While it reads, the tab shows the stage (*Reading the heap dump*, *Linking objects*, *Finding what holds what*, *Finding why objects are alive*) with a progress bar and **Cancel**. Most of the work is spread over all the computer's cores, so a 4 GB dump (80 million objects) opens in about 20 seconds on an 8-core laptop, and a dump of tens of GB in a few minutes. The *wasted memory* report that follows is spread over the cores too.
 
 The header shows the file size, when the dump was taken, how many objects, and how much memory is **in use**. The tab is named **Heap: *file***.
 
@@ -147,7 +147,7 @@ Logsift first looks at the server and asks before anything starts:
 
 - **Disk:** up to the dump's size for its index, and how much is free there.
 - **Memory:** 2 GB, plus the disk cache for its index. *little to spare* means under 3 GB is available.
-- **Time:** about a minute of one CPU core for every 4 GB of dump.
+- **Time:** about a minute on one CPU core for every 4 GB of dump. It uses all the server's cores at the lowest priority: less time where cores are free, more on a busy machine.
 - **Disk reads:** the whole dump, once (and the wasted-memory report after).
 
 Buttons: **Read It There**, **Copy to Another Machine…**, **Use Another Folder…** (for the index, on a disk with room), **Cancel**.

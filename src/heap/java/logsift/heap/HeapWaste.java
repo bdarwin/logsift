@@ -315,21 +315,58 @@ public final class HeapWaste {
         }
         int arrays = values.cardinality();
         Table t = new Table(d.store(), arrays);
-        // each array's contents, front to back; hashes kept in node order for the second step
+        // each array's contents hashed, parts of the dump side by side; kept in node order for the
+        // second step (each part from where its arrays start)
         Store.Ints arrNodes = d.store().ints("waste-arr-nodes").size(arrays);
         Store.Longs arrHash = d.store().longs("waste-arr-hash").size(arrays);
-        long[] k = {0};
-        d.scan(values, (v, rec, r, len) -> {
+        Store.Ints arrShared = d.store().ints("waste-arr-shared").size(arrays); // how many strings have it
+        Parallel par = d.parallel(cancel);
+        int[] cut = d.cut(par.threads());
+        int parts = cut.length - 1;
+        long[] base = new long[parts];
+        long[] at = new long[parts];
+        for (int p = 0, from = 0; p < parts; p++) {
+            base[p] = from;
+            at[p] = from;
+            from += values.get(cut[p], cut[p + 1]).cardinality();
+        }
+        d.scan(values, cut, (p, v, rec, r, len) -> {
             long h = r.hash(len);
-            long i = t.slot(h);
-            t.strings.add(i, shared.getOrDefault(v, 1));
+            arrNodes.set(at[p], v);
+            arrShared.set(at[p], shared.getOrDefault(v, 1));
+            arrHash.set(at[p]++, h == 0 ? 1 : h);
+        }, par, (s, f) -> l.progress("Looking for duplicate strings", f * 0.7));
+        // then counted in node order, as one pass front to back would (a class object as a string's
+        // value isn't hashed: the parts close up)
+        long hashed = 0;
+        for (int p = 0; p < parts; p++) {
+            for (long i = base[p]; i < at[p]; i++) {
+                if (hashed != i) {
+                    arrNodes.set(hashed, arrNodes.get(i));
+                    arrShared.set(hashed, arrShared.get(i));
+                    arrHash.set(hashed, arrHash.get(i));
+                }
+                hashed++;
+            }
+        }
+        for (long i = hashed; i < arrays; i++) {
+            arrNodes.set(i, 0);
+            arrHash.set(i, 0);
+        }
+        for (long k = 0; k < hashed; k++) {
+            int v = arrNodes.get(k);
+            long i = t.slot(arrHash.get(k));
+            t.strings.add(i, arrShared.get(k));
             if (t.arrays.get(i) == 0) {
                 t.sample.set(i, v);
             }
             t.arrays.add(i, 1);
-            arrNodes.set(k[0], v);
-            arrHash.set(k[0]++, h == 0 ? 1 : h);
-        }, (s, f) -> l.progress("Looking for duplicate strings", f * 0.8), cancel);
+            if ((k & 0xFFFFF) == 0) {
+                par.checkCancel(0);
+                l.progress("Looking for duplicate strings", 0.7 + 0.1 * k / hashed);
+            }
+        }
+        arrShared.free();
 
         // the texts that waste the most
         PriorityQueue<long[]> top = new PriorityQueue<>(Comparator.comparingLong(x -> x[1]));
@@ -359,20 +396,43 @@ public final class HeapWaste {
 
         // a few strings of each, to say where they are kept
         l.progress("Looking for duplicate strings", 0.85);
+        // (the first few of each in node order: parts side by side, then put together in order)
         Map<Long, List<Integer>> samples = new HashMap<>();
-        for (int v = 0; v < d.n && !byHash.isEmpty(); v++) {
-            if (d.classIndex(v) != stringClass || !d.isReachable(v)) {
-                continue;
+        if (!byHash.isEmpty()) {
+            long[] range = Parallel.split(d.n, par.threads() * 4, d.minPart());
+            List<Map<Long, List<Integer>>> found = new ArrayList<>();
+            for (int p = 0; p + 1 < range.length; p++) {
+                found.add(new HashMap<>());
             }
-            int a = value(v);
-            long h = a < 0 ? 0 : hashOf(arrNodes, arrHash, arrays, a);
-            if (byHash.containsKey(h)) {
-                List<Integer> list = samples.computeIfAbsent(h, x -> new ArrayList<>());
-                if (list.size() < SAMPLES) {
-                    list.add(v);
+            par.run(range.length - 1, p -> {
+                Map<Long, List<Integer>> mine = found.get(p);
+                for (int v = (int) range[p], end = (int) range[p + 1]; v < end; v++) {
+                    if (d.classIndex(v) != stringClass || !d.isReachable(v)) {
+                        continue;
+                    }
+                    int a = value(v);
+                    long h = a < 0 ? 0 : hashOf(arrNodes, arrHash, arrays, a);
+                    if (byHash.containsKey(h)) {
+                        List<Integer> list = mine.computeIfAbsent(h, x -> new ArrayList<>());
+                        if (list.size() < SAMPLES) {
+                            list.add(v);
+                        }
+                    }
+                    if ((v & 0xFFFF) == 0) {
+                        par.check();
+                    }
+                }
+            }, null);
+            for (Map<Long, List<Integer>> mine : found) {
+                for (Map.Entry<Long, List<Integer>> e : mine.entrySet()) {
+                    List<Integer> list = samples.computeIfAbsent(e.getKey(), x -> new ArrayList<>());
+                    for (int v : e.getValue()) {
+                        if (list.size() < SAMPLES) {
+                            list.add(v);
+                        }
+                    }
                 }
             }
-            check(v);
         }
         arrNodes.free();
         arrHash.free();
@@ -483,14 +543,23 @@ public final class HeapWaste {
             }
             check(v);
         }
-        Map<String, Group> groups = new HashMap<>();
-        long[] wasted = {0};
-        byte[][] data = {new byte[64]};
-        d.scan(wanted, (v, rec, r, len) -> {
-            if (len > data[0].length) {
-                data[0] = new byte[(int) len];
+        // parts of the dump side by side, each with groups of its own (in the order they first come),
+        // then put together in order: the same groups, counts and samples as one pass front to back
+        Parallel par = d.parallel(cancel);
+        int[] cut = d.cut(par.threads());
+        int parts = cut.length - 1;
+        List<Map<String, Group>> partGroups = new ArrayList<>();
+        long[] wasted = new long[parts];
+        byte[][] data = new byte[parts][];
+        for (int p = 0; p < parts; p++) {
+            partGroups.add(new java.util.LinkedHashMap<>());
+            data[p] = new byte[64];
+        }
+        d.scan(wanted, cut, (part, v, rec, r, len) -> {
+            if (len > data[part].length) {
+                data[part] = new byte[(int) len];
             }
-            r.bytes(data[0], 0, (int) len);
+            r.bytes(data[part], 0, (int) len);
             int c = d.classIndex(v);
             Base b = base[c];
             if (b.sizeField != null && sizePos[c] + 4 > len) {
@@ -505,7 +574,7 @@ public final class HeapWaste {
             long slots = arr < 0 ? 0 : (d.shallow(arr) - d.arrayHeader()) / d.refSize() / b.perEntry;
             long size;
             if (b.sizeField != null) {
-                size = HeapDump.intAt(data[0], sizePos[c]);
+                size = HeapDump.intAt(data[part], sizePos[c]);
             } else {
                 size = arr < 0 ? 0 : d.refs(arr).length; // the slots in use
             }
@@ -531,15 +600,31 @@ public final class HeapWaste {
             } else {
                 return;
             }
-            wasted[0] += w;
-            Group g = groups.computeIfAbsent(what + "\u0000" + placeKey(subject), x -> new Group(what));
+            wasted[part] += w;
+            Group g = partGroups.get(part).computeIfAbsent(what + "\u0000" + placeKey(subject), x -> new Group(what));
             g.count++;
             g.wasted += w;
             if (g.samples.size() < SAMPLES) {
                 g.samples.add(subject);
             }
-        }, (s, f) -> l.progress("Looking for empty collections", f), cancel);
-        total[0] = wasted[0];
+        }, par, (s, f) -> l.progress("Looking for empty collections", f));
+        Map<String, Group> groups = new HashMap<>();
+        for (Map<String, Group> mine : partGroups) {
+            for (Map.Entry<String, Group> e : mine.entrySet()) {
+                Group in = e.getValue();
+                Group g = groups.computeIfAbsent(e.getKey(), x -> new Group(in.what));
+                g.count += in.count;
+                g.wasted += in.wasted;
+                for (int v : in.samples) {
+                    if (g.samples.size() < SAMPLES) {
+                        g.samples.add(v);
+                    }
+                }
+            }
+        }
+        for (long w : wasted) {
+            total[0] += w;
+        }
         List<Group> sorted = new ArrayList<>(groups.values());
         sorted.sort((x, y) -> Long.compare(y.wasted, x.wasted));
         // groups in the same place (by field) merge once the field names are known

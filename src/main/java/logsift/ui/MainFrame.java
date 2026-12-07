@@ -2039,7 +2039,7 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
                 sb.append(")");
             }
             sb.append("</li><li><b>Time:</b> about ").append(minutes).append(minutes == 1 ? " minute" : " minutes")
-                    .append(" of one CPU core (more on a busy machine)</li>")
+                    .append(" on one CPU core; less with more cores free, more on a busy machine</li>")
                     .append("<li><b>Disk reads:</b> the whole dump, once (and the wasted-memory report after)</li></ul>")
                     .append("It keeps going if you disconnect, and ends when you close the tab or ")
                     .append("after ").append(logsift.jvm.RemoteHeaps.IDLE_MINUTES)

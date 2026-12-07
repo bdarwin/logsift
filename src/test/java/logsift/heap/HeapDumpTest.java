@@ -225,6 +225,18 @@ class HeapDumpTest {
     }
 
     @Test
+    void readOnManyThreadsInSmallPartsItGivesTheSameAnswers() throws Exception {
+        String one;
+        try (HeapDump d = ParallelHeapTest.oneThread(file, null)) {
+            one = ParallelHeapTest.answers(d);
+        }
+        ParallelHeapTest.assertSameLines(one, ParallelHeapTest.answers(dump), "as opened by the app");
+        try (HeapDump many = HeapDump.open(file, null, null, null, 6, 100)) {
+            ParallelHeapTest.assertSameLines(one, ParallelHeapTest.answers(many), "6 threads, parts of 100");
+        }
+    }
+
+    @Test
     void theIndexOnDiskGivesTheSameAnswers() throws Exception {
         // not in the JUnit temp folder: Windows can't delete files that are still mapped
         Path index = Files.createTempDirectory("logsift-heap-test").resolve("index");

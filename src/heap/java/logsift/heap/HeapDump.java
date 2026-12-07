@@ -305,7 +305,6 @@ public final class HeapDump implements HeapModel {
     private final Map<Integer, ClassInfo> classByNode = new HashMap<>();
     private final int[] primClass = new int[12];
     private int classClass = -1;
-    private final List<long[]> segments = new ArrayList<>();
     private final List<Long> rootIds = new ArrayList<>();
     private final List<Root> rootInfos = new ArrayList<>();
     private final Map<Integer, Root> rootOf = new HashMap<>();
@@ -330,9 +329,15 @@ public final class HeapDump implements HeapModel {
     private long maxId;
     private HprofReader random;
 
-    private HeapDump(Path file, Store store) throws IOException {
+    // reading on more than one thread: how many at most, and the fewest objects worth a part of their own
+    private final int workers;
+    private final int minPart;
+
+    private HeapDump(Path file, Store store, int threads, int minPart) throws IOException {
         this.file = file;
         this.store = store;
+        this.workers = threads;
+        this.minPart = minPart;
         this.channel = FileChannel.open(file, StandardOpenOption.READ);
     }
 
@@ -342,8 +347,17 @@ public final class HeapDump implements HeapModel {
      */
     public static HeapDump open(Path file, Path workDir, Listener listener, BooleanSupplier cancel)
             throws IOException {
+        return open(file, workDir, listener, cancel, Parallel.defaultThreads(), 1 << 16);
+    }
+
+    /**
+     * As {@link #open(Path, Path, Listener, BooleanSupplier)}, on at most {@code threads} threads,
+     * with parts of at least {@code minPart} objects (small for tests: many parts of small dumps).
+     */
+    static HeapDump open(Path file, Path workDir, Listener listener, BooleanSupplier cancel, int threads,
+                         int minPart) throws IOException {
         Store store = workDir == null ? Store.inMemory() : Store.onDisk(workDir);
-        HeapDump d = new HeapDump(file, store);
+        HeapDump d = new HeapDump(file, store, threads, Math.max(1, minPart));
         try {
             d.load(throttled(listener), cancel == null ? () -> false : cancel);
             return d;
@@ -514,7 +528,6 @@ public final class HeapDump implements HeapModel {
                     break;
                 case 0x0C: case 0x1C:
                     {
-                        segments.add(new long[] {start, len});
                         scanSegment(r, start + len, cancel);
                     }
                     break;
@@ -552,29 +565,17 @@ public final class HeapDump implements HeapModel {
 
         // id → node
         l.progress("Linking objects", 0);
-        idMap = IdIndex.of(store, ids, n, cancel);
+        Parallel par = new Parallel(workers, cancel);
+        idMap = IdIndex.of(store, ids, n, par, minPart);
         ids.free();
         ids = null;
 
-        // pass 2: the references between objects
+        // pass 2: the references between objects (parts of the dump read side by side)
         classOf = store.ints("class-of").size(n + 1);
         shallow = store.ints("shallow").size(n + 1);
         succStart = store.rising("succ-start").size(n + 2);
         succ = store.ints("succ");
-        long[] edges = {0};
-        int[] node = {0};
-        long done = 0;
-        long all = 0;
-        for (long[] seg : segments) {
-            all += seg[1];
-        }
-        for (long[] seg : segments) {
-            r.seek(seg[0]);
-            long end = seg[0] + seg[1];
-            linkSegment(r, end, node, edges, cancel, f -> { });
-            done += seg[1];
-            l.progress("Linking objects", (double) done / all);
-        }
+        long[] edges = {link(par, l)};
         // the made-up root: every class, and every GC root
         int root = n;
         succStart.set(root, edges[0]);
@@ -599,16 +600,28 @@ public final class HeapDump implements HeapModel {
         succStart.set(root + 1, edges[0]);
         idMap.free();
         idMap = null;
-        for (int v = 0; v < n; v++) {
-            totalBytes += shallow.get(v);
-        }
 
         // predecessors
         l.progress("Finding what holds what", 0);
+        // each thread takes the objects of a range of numbers, and goes through all the references
+        // for the ones to them (so the lists come out as they would on one thread)
+        long[] range = Parallel.split(n + 1, par.threads(), minPart);
+        int ranges = range.length - 1;
         Store.Ints count = store.ints("pred-count").size(n + 1);
-        for (long e = 0; e < edges[0]; e++) {
-            count.add(succ.get(e), 1);
-        }
+        long allEdges = edges[0];
+        par.run(ranges, k -> {
+            int lo = (int) range[k];
+            int hi = (int) range[k + 1];
+            for (long e = 0; e < allEdges; e++) {
+                int w = succ.get(e);
+                if (w >= lo && w < hi) {
+                    count.add(w, 1);
+                }
+                if ((e & 0xFFFFF) == 0) {
+                    par.check();
+                }
+            }
+        }, null);
         Store.Rising predStart = store.rising("pred-start").size(n + 2);
         long sum = 0;
         for (int v = 0; v <= n; v++) {
@@ -618,15 +631,23 @@ public final class HeapDump implements HeapModel {
         }
         predStart.set(n + 1, sum);
         Store.Ints pred = store.ints("pred").size(Math.max(1, edges[0]));
-        for (int v = 0; v <= n; v++) {
-            for (long e = succStart.get(v), end = succStart.get(v + 1); e < end; e++) {
-                int w = succ.get(e);
-                int k = count.get(w);
-                pred.set(predStart.get(w) + k, v);
-                count.set(w, k + 1);
+        par.run(ranges, k -> {
+            int lo = (int) range[k];
+            int hi = (int) range[k + 1];
+            for (int v = 0; v <= n; v++) {
+                for (long e = succStart.get(v), end = succStart.get(v + 1); e < end; e++) {
+                    int w = succ.get(e);
+                    if (w >= lo && w < hi) {
+                        int f = count.get(w);
+                        pred.set(predStart.get(w) + f, v);
+                        count.set(w, f + 1);
+                    }
+                }
+                if ((v & 0xFFFF) == 0) {
+                    par.check();
+                }
             }
-            check(cancel, v);
-        }
+        }, null);
         count.free();
 
         // dominators and retained sizes
@@ -636,80 +657,125 @@ public final class HeapDump implements HeapModel {
         predStart.free();
         idom = dom.idom;
         reachableCount = dom.reached - 1;
-        retained = store.sizes("retained").size(n + 1);
-        for (int i = dom.reached - 1; i > 0; i--) {
-            int v = dom.order.get(i);
-            long rv = retained.get(v) + shallow.get(v);
-            retained.set(v, rv);
-            retained.add(idom.get(v), rv);
-        }
-        reachableBytes = retained.get(root);
-        // the dominator tree, as lists of children
-        domStart = store.ints("dom-start").size(n + 2);
-        for (int v = 0; v < n; v++) {
-            int d = idom.get(v);
-            if (d >= 0) {
-                domStart.add(d + 1, 1);
+        // shortest paths from the roots (why an object is alive): they need only the references, so
+        // they are worked out on a thread of their own meanwhile (not sooner: the dominators take the
+        // most memory)
+        java.util.concurrent.atomic.AtomicLong pathsDone = new java.util.concurrent.atomic.AtomicLong();
+        try (Parallel.Background paths = par.background(b -> shortestPaths(root, b, pathsDone))) {
+            retained = store.sizes("retained").size(n + 1);
+            for (int i = dom.reached - 1; i > 0; i--) {
+                int v = dom.order.get(i);
+                long rv = retained.get(v) + shallow.get(v);
+                retained.set(v, rv);
+                retained.add(idom.get(v), rv);
             }
-        }
-        for (int v = 1; v <= n + 1; v++) {
-            domStart.add(v, domStart.get(v - 1));
-        }
-        domKids = store.ints("dom-kids").size(Math.max(1, reachableCount));
-        Store.Ints at = store.ints("dom-fill").size(n + 1);
-        for (int v = 0; v <= n; v++) {
-            at.set(v, domStart.get(v));
-        }
-        for (int v = 0; v < n; v++) {
-            int d = idom.get(v);
-            if (d >= 0) {
-                int k = at.get(d);
-                domKids.set(k, v);
-                at.set(d, k + 1);
+            reachableBytes = retained.get(root);
+            // the dominator tree, as lists of children
+            // (as for the predecessors: each thread takes the holders in a range of numbers)
+            domStart = store.ints("dom-start").size(n + 2);
+            par.run(ranges, k -> {
+                int lo = (int) range[k];
+                int hi = (int) range[k + 1];
+                for (int v = 0; v < n; v++) {
+                    int d = idom.get(v);
+                    if (d >= lo && d < hi) {
+                        domStart.add(d + 1, 1);
+                    }
+                    if ((v & 0xFFFFF) == 0) {
+                        par.check();
+                    }
+                }
+            }, null);
+            for (int v = 1; v <= n + 1; v++) {
+                domStart.add(v, domStart.get(v - 1));
             }
-        }
-        at.free();
-        dom.order.free();
+            domKids = store.ints("dom-kids").size(Math.max(1, reachableCount));
+            Store.Ints at = store.ints("dom-fill").size(n + 1);
+            par.run(ranges, k -> {
+                int lo = (int) range[k];
+                int hi = (int) range[k + 1];
+                for (int v = lo; v < hi; v++) {
+                    at.set(v, domStart.get(v));
+                }
+                for (int v = 0; v < n; v++) {
+                    int d = idom.get(v);
+                    if (d >= lo && d < hi) {
+                        int f = at.get(d);
+                        domKids.set(f, v);
+                        at.set(d, f + 1);
+                    }
+                    if ((v & 0xFFFFF) == 0) {
+                        par.check();
+                    }
+                }
+            }, null);
+            at.free();
+            dom.order.free();
 
-        // shortest paths from the roots (why an object is alive)
-        l.progress("Finding why objects are alive", 0);
-        bfsParent = store.ints("bfs-parent").size(n + 1);
-        Store.Ints queue = store.ints("bfs-queue").size(n + 1);
-        long head0 = 0;
-        long tail = 0;
-        queue.set(tail++, root);
-        bfsParent.set(root, root + 1);
-        while (head0 < tail) {
-            int v = queue.get(head0++);
-            for (long e = succStart.get(v), end = succStart.get(v + 1); e < end; e++) {
-                int w = succ.get(e);
-                if (bfsParent.get(w) == 0) {
-                    bfsParent.set(w, v + 1);
-                    queue.set(tail++, w);
+            l.progress("Finding why objects are alive", 0);
+            paths.join(() -> l.progress("Finding why objects are alive", Math.min(1, (double) pathsDone.get() / n)));
+        }
+
+        // per class (sums per thread, then added up)
+        int kinds = classes.size();
+        long[] objects = Parallel.split(n, par.threads(), minPart);
+        long[][] sums = new long[objects.length - 1][];
+        par.run(objects.length - 1, k -> {
+            long[] t = new long[3 * kinds]; // count, shallow, retained
+            for (int v = (int) objects[k], end = (int) objects[k + 1]; v < end; v++) {
+                int ck = classOf.get(v);
+                t[3 * ck]++;
+                t[3 * ck + 1] += shallow.get(v);
+                int d = idom.get(v);
+                // retained by the class: objects not held by another object of the same class (a
+                // class's static fields count for that class, not for java.lang.Class)
+                if (d >= 0 && (d == root || classOf.get(d) != ck) && !classByNode.containsKey(v)) {
+                    t[3 * ck + 2] += retained.get(v);
+                }
+                if ((v & 0xFFFFF) == 0) {
+                    par.check();
                 }
             }
-            if ((head0 & 0xFFFFF) == 0) {
-                check(cancel, 0);
-                l.progress("Finding why objects are alive", (double) head0 / n);
-            }
-        }
-        queue.free();
-
-        // per class
-        for (int v = 0; v < n; v++) {
-            ClassInfo ci = classes.get(classOf.get(v));
-            ci.count++;
-            ci.shallowSum += shallow.get(v);
-            int d = idom.get(v);
-            // retained by the class: objects not held by another object of the same class (a
-            // class's static fields count for that class, not for java.lang.Class)
-            if (d >= 0 && (d == root || classOf.get(d) != classOf.get(v)) && !classByNode.containsKey(v)) {
-                ci.retainedSum += retained.get(v);
+            sums[k] = t;
+        }, null);
+        for (long[] t : sums) {
+            for (int ck = 0; ck < kinds; ck++) {
+                ClassInfo ci = classes.get(ck);
+                ci.count += t[3 * ck];
+                ci.shallowSum += t[3 * ck + 1];
+                ci.retainedSum += t[3 * ck + 2];
             }
         }
         random = new HprofReader(channel, 0, 64 << 10);
         random.idSize = idSize;
         l.progress("Done", 1);
+    }
+
+
+    /** Breadth first from the made-up root: for each object, the one through which it is first reached. */
+    private void shortestPaths(int root, Parallel.Background self, java.util.concurrent.atomic.AtomicLong done) {
+        Store.Ints parent = store.ints("bfs-parent").size(n + 1);
+        Store.Ints queue = store.ints("bfs-queue").size(n + 1);
+        long head0 = 0;
+        long tail = 0;
+        queue.set(tail++, root);
+        parent.set(root, root + 1);
+        while (head0 < tail) {
+            int v = queue.get(head0++);
+            for (long e = succStart.get(v), end = succStart.get(v + 1); e < end; e++) {
+                int w = succ.get(e);
+                if (parent.get(w) == 0) {
+                    parent.set(w, v + 1);
+                    queue.set(tail++, w);
+                }
+            }
+            if ((head0 & 0xFFFFF) == 0) {
+                self.check();
+                done.set(head0);
+            }
+        }
+        queue.free();
+        bfsParent = parent;
     }
 
     private static void check(BooleanSupplier cancel, long i) {
@@ -1064,132 +1130,266 @@ public final class HeapDump implements HeapModel {
         return (int) Math.min(Integer.MAX_VALUE & ~7, (bytes + 7) & ~7L);
     }
 
-    private interface Prog {
-        void at(double f);
-    }
+    /**
+     * Pass 2: each object's class, size and references. The objects are cut into parts of about the
+     * same number of bytes, read side by side, each into an array of its own; then they are put
+     * together in order. Returns how many references there are.
+     */
+    private long link(Parallel par, Listener l) throws IOException {
+        long span = Math.max(1, offsets.get(n - 1) - offsets.get(0));
+        int[] cut = cut(par.threads());
+        int parts = cut.length - 1;
+        Store.Ints count = store.ints("succ-count").size(n);
+        LinkPart[] all = new LinkPart[parts];
+        java.util.concurrent.atomic.AtomicLong done = new java.util.concurrent.atomic.AtomicLong();
+        par.run(parts, k -> {
+            LinkPart p = new LinkPart(cut[k], cut[k + 1], k == 0 ? succ : store.ints("succ-part"));
+            all[k] = p;
+            p.run(par, count, done);
+        }, () -> l.progress("Linking objects", Math.min(1, (double) done.get() / span)));
 
-    /** Pass 2 over a heap segment: each object's class, size and references. */
-    private void linkSegment(HprofReader r, long end, int[] node, long[] edges, BooleanSupplier cancel, Prog p)
-            throws IOException {
-        byte[] data = new byte[256];
-        while (r.position() < end) {
-            int sub = r.u1();
-            switch (sub) {
-                case 0xFF: case 0x05: case 0x07:
-                    r.id();
-                    break;
-                case 0x01:
-                    {
-                        r.id();
-                        r.id();
-                    }
-                    break;
-                case 0x02: case 0x03:
-                    {
-                        r.id();
-                        r.u4();
-                        r.u4();
-                    }
-                    break;
-                case 0x04: case 0x06:
-                    {
-                        r.id();
-                        r.u4();
-                    }
-                    break;
-                case 0x08:
-                    {
-                        r.id();
-                        r.u4();
-                        r.u4();
-                    }
-                    break;
-                case 0x20:
-                    {
-                        ClassInfo ci = readClass(r);
-                        int v = node[0]++;
-                        classOf.set(v, classClass >= 0 ? classClass : classById.get(ci.id));
-                        ClassInfo me = classes.get(classById.get(ci.id));
-                        shallow.set(v, classObjectSize(me));
-                        succStart.set(v, edges[0]);
-                        for (int i = 0; i < ci.staticTypes.length; i++) {
-                            if (ci.staticTypes[i] == T_OBJECT) {
-                                edge(v, ci.staticValues[i], edges);
-                            }
-                        }
-                        edge(v, ci.superId, edges);
-                        edge(v, ci.loaderId, edges);
-                    }
-                    break;
-                case 0x21:
-                    {
-                        r.id();
-                        r.u4();
-                        long cid = r.id();
-                        int len = (int) r.u4u();
-                        if (len > data.length) {
-                            data = new byte[Math.max(len, data.length * 2)];
-                        }
-                        r.bytes(data, 0, len);
-                        int v = node[0]++;
-                        Integer cix = classById.get(cid);
-                        if (cix == null) {
-                            throw new IOException("an object of a class that isn't in the dump (0x" + Long.toHexString(cid) + ")");
-                        }
-                        ClassInfo ci = classes.get(cix);
-                        classOf.set(v, cix);
-                        shallow.set(v, ci.shallow);
-                        succStart.set(v, edges[0]);
-                        for (int p0 : ci.refPos) {
-                            if (p0 + idSize <= len) {
-                                edge(v, idAt(data, p0), edges);
-                            }
-                        }
-                    }
-                    break;
-                case 0x22:
-                    {
-                        r.id();
-                        r.u4();
-                        long len = r.u4u();
-                        long cid = r.id();
-                        int v = node[0]++;
-                        Integer cix = classById.get(cid);
-                        classOf.set(v, cix == null ? primClass(T_OBJECT) : cix);
-                        shallow.set(v, (int) arraySize(T_OBJECT, len));
-                        succStart.set(v, edges[0]);
-                        for (long i = 0; i < len; i++) {
-                            edge(v, r.id(), edges);
-                        }
-                    }
-                    break;
-                case 0x23:
-                    {
-                        r.id();
-                        r.u4();
-                        long len = r.u4u();
-                        int type = r.u1();
-                        r.skip(len * sizeOf(type, idSize));
-                        int v = node[0]++;
-                        classOf.set(v, primClass(type));
-                        shallow.set(v, (int) arraySize(type, len));
-                        succStart.set(v, edges[0]);
-                    }
-                    break;
-                default:
-                    throw new IOException("unsupported heap dump record 0x" + Integer.toHexString(sub));
+        // primitive arrays' made-up classes, numbered in the order they first come (as on one thread)
+        int[] firstOf = new int[primClass.length];
+        java.util.Arrays.fill(firstOf, Integer.MAX_VALUE);
+        for (LinkPart p : all) {
+            for (int t = 0; t < firstOf.length; t++) {
+                if (p.firstPrim[t] >= 0 && p.firstPrim[t] < firstOf[t]) {
+                    firstOf[t] = p.firstPrim[t];
+                }
             }
-            check(cancel, node[0]);
         }
+        int[] prim = new int[primClass.length];
+        while (true) {
+            int t = -1;
+            for (int i = 0; i < firstOf.length; i++) {
+                if (firstOf[i] != Integer.MAX_VALUE && (t < 0 || firstOf[i] < firstOf[t])) {
+                    t = i;
+                }
+            }
+            if (t < 0) {
+                break;
+            }
+            prim[t] = primClass(t);
+            firstOf[t] = Integer.MAX_VALUE;
+        }
+        // where each object's references start
+        long sum = 0;
+        for (int v = 0; v < n; v++) {
+            succStart.set(v, sum);
+            sum += count.get(v);
+            par.checkCancel(v);
+        }
+        count.free();
+        long edges = sum;
+        if (edges > 0) {
+            succ.size(edges);
+        }
+        // the parts' references into place, and their primitive arrays' classes
+        par.run(parts, k -> {
+            LinkPart p = all[k];
+            if (k > 0) {
+                long base = succStart.get(p.from);
+                for (long i = 0; i < p.edges; i++) {
+                    succ.set(base + i, p.out.get(i));
+                    if ((i & 0xFFFFF) == 0) {
+                        par.check();
+                    }
+                }
+                p.out.free();
+            }
+            if (p.prims) {
+                for (int v = p.from; v < p.to; v++) {
+                    int c = classOf.get(v);
+                    if (c < 0) {
+                        classOf.set(v, prim[-1 - c]);
+                    }
+                    if ((v & 0xFFFFF) == 0) {
+                        par.check();
+                    }
+                }
+            }
+        }, null);
+        for (LinkPart p : all) {
+            totalBytes += p.bytes;
+        }
+        return edges;
     }
 
-    private void edge(int from, long id, long[] edges) {
-        if (id == 0) {
-            return;
+    /**
+     * Objects {@code 0 .. n} cut into parts of about the same number of bytes in the dump, a few
+     * for each of {@code threads} (none smaller than {@code minPart} objects): the first object of
+     * each part, then n.
+     */
+    int[] cut(int threads) {
+        long first = offsets.get(0);
+        long span = Math.max(1, offsets.get(n - 1) - first);
+        int want = (int) Math.max(1, Math.min(threads * 4L, n / minPart));
+        int[] cut = new int[want + 1];
+        int parts = 0;
+        for (int k = 1; k < want; k++) {
+            int v = firstAtOrAfter(first + span * k / want);
+            if (v > cut[parts] && v < n) {
+                cut[++parts] = v;
+            }
         }
-        int to = idMap.get(id);
-        if (to >= 0 && to != from) {
-            succ.set(edges[0]++, to);
+        cut[++parts] = n;
+        return java.util.Arrays.copyOf(cut, parts + 1);
+    }
+
+    /** For work on the index on more than one thread (as many as reading it used). */
+    Parallel parallel(BooleanSupplier cancel) {
+        return new Parallel(workers, cancel);
+    }
+
+    /** The fewest objects worth a part of their own. */
+    int minPart() {
+        return minPart;
+    }
+
+    /** The first object at or after this file position (n: none). */
+    private int firstAtOrAfter(long pos) {
+        int lo = 0;
+        int hi = n;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (offsets.get(mid) < pos) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    /** Objects {@code from .. to} of pass 2, read on one thread. */
+    private final class LinkPart {
+        final int from;
+        final int to;
+        final Store.Ints out; // the references, from this part's first
+        long edges;
+        long bytes; // the objects' sizes in the JVM
+        final int[] firstPrim = new int[primClass.length]; // by type: the first primitive array, or -1
+        boolean prims;
+
+        LinkPart(int from, int to, Store.Ints out) {
+            this.from = from;
+            this.to = to;
+            this.out = out;
+            java.util.Arrays.fill(firstPrim, -1);
+        }
+
+        void run(Parallel par, Store.Ints count, java.util.concurrent.atomic.AtomicLong done) throws IOException {
+            HprofReader r = new HprofReader(channel, offsets.get(from), 1 << 20);
+            r.idSize = idSize;
+            byte[] data = new byte[256];
+            long reported = offsets.get(from);
+            for (int v = from; v < to; v++) {
+                long start = edges;
+                r.seek(offsets.get(v));
+                int sub = r.u1();
+                int size;
+                switch (sub) {
+                    case 0x20:
+                        {
+                            ClassInfo ci = readClass(r);
+                            classOf.set(v, classClass >= 0 ? classClass : classById.get(ci.id));
+                            ClassInfo me = classes.get(classById.get(ci.id));
+                            size = classObjectSize(me);
+                            for (int i = 0; i < ci.staticTypes.length; i++) {
+                                if (ci.staticTypes[i] == T_OBJECT) {
+                                    edge(v, ci.staticValues[i]);
+                                }
+                            }
+                            edge(v, ci.superId);
+                            edge(v, ci.loaderId);
+                        }
+                        break;
+                    case 0x21:
+                        {
+                            r.id();
+                            r.u4();
+                            long cid = r.id();
+                            int len = (int) r.u4u();
+                            if (len > data.length) {
+                                data = new byte[Math.max(len, data.length * 2)];
+                            }
+                            r.bytes(data, 0, len);
+                            Integer cix = classById.get(cid);
+                            if (cix == null) {
+                                throw new IOException("an object of a class that isn't in the dump (0x"
+                                        + Long.toHexString(cid) + ")");
+                            }
+                            ClassInfo ci = classes.get(cix);
+                            classOf.set(v, cix);
+                            size = ci.shallow;
+                            for (int p0 : ci.refPos) {
+                                if (p0 + idSize <= len) {
+                                    edge(v, idAt(data, p0));
+                                }
+                            }
+                        }
+                        break;
+                    case 0x22:
+                        {
+                            r.id();
+                            r.u4();
+                            long len = r.u4u();
+                            long cid = r.id();
+                            Integer cix = classById.get(cid);
+                            if (cix == null) {
+                                prim(v, T_OBJECT);
+                            } else {
+                                classOf.set(v, cix);
+                            }
+                            size = (int) arraySize(T_OBJECT, len);
+                            for (long i = 0; i < len; i++) {
+                                edge(v, r.id());
+                            }
+                        }
+                        break;
+                    case 0x23:
+                        {
+                            r.id();
+                            r.u4();
+                            long len = r.u4u();
+                            int type = r.u1();
+                            prim(v, type);
+                            size = (int) arraySize(type, len);
+                        }
+                        break;
+                    default:
+                        throw new IOException("unsupported heap dump record 0x" + Integer.toHexString(sub));
+                }
+                shallow.set(v, size);
+                bytes += size;
+                count.set(v, (int) (edges - start));
+                if ((v & 0xFFFF) == 0) {
+                    par.check();
+                    long at = offsets.get(v);
+                    done.addAndGet(at - reported);
+                    reported = at;
+                }
+            }
+            done.addAndGet((to < n ? offsets.get(to) : offsets.get(n - 1)) - reported);
+        }
+
+        /** Its class comes later: the made-up class of primitive arrays of this type. */
+        private void prim(int v, int type) {
+            classOf.set(v, -1 - type);
+            if (firstPrim[type] < 0) {
+                firstPrim[type] = v;
+            }
+            prims = true;
+        }
+
+        private void edge(int from, long id) {
+            if (id == 0) {
+                return;
+            }
+            int to = idMap.get(id);
+            if (to >= 0 && to != from) {
+                out.set(edges++, to);
+            }
         }
     }
 
@@ -2011,59 +2211,39 @@ public final class HeapDump implements HeapModel {
 
     /**
      * Called for each wanted object in a pass over the dump, with the reader at the object's data:
-     * an instance's field values ({@code length} bytes), or an array's elements ({@code length} of them).
+     * an instance's field values ({@code length} bytes), or an array's elements ({@code length} of
+     * them). Called on several threads at once, for different parts (see {@link #cut}); within a
+     * part, in object order.
      */
     interface Visitor {
-        void visit(int node, int record, HprofReader r, long length) throws IOException;
+        void visit(int part, int node, int record, HprofReader r, long length) throws IOException;
     }
 
-    /** One pass over the dump's objects, front to back, for the nodes in {@code wanted}. */
-    void scan(BitSet wanted, Visitor visitor, Listener l, BooleanSupplier cancel) throws IOException {
+    /**
+     * One pass over the dump's objects for the nodes in {@code wanted} (instances and arrays), the
+     * parts {@code cut} read side by side.
+     */
+    void scan(BitSet wanted, int[] cut, Visitor visitor, Parallel par, Listener l) throws IOException {
         Listener listener = throttled(l);
-        HprofReader r = new HprofReader(channel, 0);
-        r.idSize = idSize;
-        int v = 0;
-        long all = 0;
-        long done = 0;
-        for (long[] seg : segments) {
-            all += seg[1];
-        }
-        for (long[] seg : segments) {
-            r.seek(seg[0]);
-            long end = seg[0] + seg[1];
-            while (r.position() < end) {
+        long all = Math.max(1, wanted.cardinality());
+        java.util.concurrent.atomic.AtomicLong done = new java.util.concurrent.atomic.AtomicLong();
+        par.run(cut.length - 1, k -> {
+            HprofReader r = new HprofReader(channel, offsets.get(cut[k]), 1 << 20);
+            r.idSize = idSize;
+            long seen = 0;
+            for (int v = wanted.nextSetBit(cut[k]); v >= 0 && v < cut[k + 1]; v = wanted.nextSetBit(v + 1)) {
+                r.seek(offsets.get(v));
                 int sub = r.u1();
                 switch (sub) {
-                    case 0xFF: case 0x05: case 0x07:
-                        r.id();
-                        break;
-                    case 0x01:
-                        r.skip(2L * idSize);
-                        break;
-                    case 0x02: case 0x03: case 0x08:
-                        r.skip(idSize + 8L);
-                        break;
-                    case 0x04: case 0x06:
-                        r.skip(idSize + 4L);
-                        break;
                     case 0x20:
-                        {
-                            readClass(r);
-                            v++;
-                        }
-                        break;
+                        break; // a class: not an instance or array
                     case 0x21:
                         {
                             r.id();
                             r.u4();
                             r.id();
                             long len = r.u4u();
-                            long next = r.position() + len;
-                            if (wanted.get(v)) {
-                                visitor.visit(v, sub, r, len);
-                            }
-                            r.seek(next);
-                            v++;
+                            visitor.visit(k, v, sub, r, len);
                         }
                         break;
                     case 0x22:
@@ -2072,12 +2252,7 @@ public final class HeapDump implements HeapModel {
                             r.u4();
                             long len = r.u4u();
                             r.id();
-                            long next = r.position() + len * idSize;
-                            if (wanted.get(v)) {
-                                visitor.visit(v, sub, r, len);
-                            }
-                            r.seek(next);
-                            v++;
+                            visitor.visit(k, v, sub, r, len);
                         }
                         break;
                     case 0x23:
@@ -2086,24 +2261,18 @@ public final class HeapDump implements HeapModel {
                             r.u4();
                             long len = r.u4u();
                             int type = r.u1();
-                            long next = r.position() + len * sizeOf(type, idSize);
-                            if (wanted.get(v)) {
-                                visitor.visit(v, sub, r, len * sizeOf(type, idSize));
-                            }
-                            r.seek(next);
-                            v++;
+                            visitor.visit(k, v, sub, r, len * sizeOf(type, idSize));
                         }
                         break;
                     default:
                         throw new IOException("unsupported heap dump record 0x" + Integer.toHexString(sub));
                 }
-                check(cancel, v);
-                if ((v & 0xFFFF) == 0) {
-                    listener.progress("", (double) (done + r.position() - seg[0]) / all);
+                if ((++seen & 0xFFFF) == 0) {
+                    par.check();
+                    done.addAndGet(0x10000);
                 }
             }
-            done += seg[1];
-        }
+        }, () -> listener.progress("", Math.min(1, (double) done.get() / all)));
     }
 
     /** Reads an int (4 bytes, big-endian) at {@code p} of an instance's data. */

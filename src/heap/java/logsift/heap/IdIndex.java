@@ -1,7 +1,5 @@
 package logsift.heap;
 
-import java.util.function.BooleanSupplier;
-
 /**
  * Object id (its address in the dump) → node number. A JVM writes the objects of its heap mostly
  * in address order, so the ids come in a few hundred increasing runs: merged, they give a sorted
@@ -19,8 +17,11 @@ final class IdIndex {
     private long count;
     private IdMap map;
 
-    /** The index of {@code ids[0 .. n)}, where ids[v] is node v's id. */
-    static IdIndex of(Store store, Store.Longs ids, int n, BooleanSupplier cancel) {
+    /**
+     * The index of {@code ids[0 .. n)} (ids[v] is node v's id), the runs merged on the threads of {@code par} (each a range
+     * of ids; parts of at least {@code minPart} ids).
+     */
+    static IdIndex of(Store store, Store.Longs ids, int n, Parallel par, int minPart) throws java.io.IOException {
         IdIndex x = new IdIndex();
         // the runs of increasing ids
         int runs = 0;
@@ -54,7 +55,118 @@ final class IdIndex {
             prev = id;
         }
         start[runs] = n;
-        // merge the runs: a binary heap of runs by their next id
+        x.sortedIds = store.longs("id-sorted").size(Math.max(1, n));
+        x.sortedNodes = store.ints("id-nodes").size(Math.max(1, n));
+        x.firstOfBlock = new long[(n + BLOCK - 1) / BLOCK];
+        x.count = n;
+        int parts = (int) Math.min(par.threads(), n / Math.max(1L, minPart));
+        if (parts > 1 && mergeInParts(x, ids, n, start, runs, parts, par)) {
+            return x;
+        }
+        merge(x, ids, start, runs, par);
+        return x;
+    }
+
+    /**
+     * Merges the runs in parts side by side, each part the ids between two splitters (taken from
+     * a sample of the ids). False when two objects have the same id: which comes first then depends
+     * on how the runs are merged, so they are merged in one go, as always.
+     */
+    private static boolean mergeInParts(IdIndex x, Store.Longs ids, int n, int[] start, int runs, int parts,
+                                        Parallel par) throws java.io.IOException {
+        long[] sample = new long[parts * 64];
+        for (int i = 0; i < sample.length; i++) {
+            sample[i] = ids.get((int) ((long) n * i / sample.length));
+        }
+        java.util.Arrays.sort(sample);
+        long[] split = new long[parts + 1]; // part k: ids in [split[k], split[k + 1])
+        split[0] = Long.MIN_VALUE;
+        for (int k = 1; k < parts; k++) {
+            split[k] = sample[sample.length * k / parts];
+        }
+        // (the last part takes Long.MAX_VALUE too)
+        int[][] from = new int[parts + 1][runs]; // where each part starts in each run
+        long[] out = new long[parts + 1]; // where each part starts in the merged list
+        for (int k = 0; k <= parts; k++) {
+            for (int r = 0; r < runs; r++) {
+                from[k][r] = k == 0 ? start[r] : k == parts ? start[r + 1] : firstAtLeast(ids, start[r], start[r + 1], split[k]);
+                out[k] += from[k][r] - start[r];
+            }
+        }
+        boolean[] same = new boolean[parts];
+        par.run(parts, k -> {
+            same[k] = mergeRanges(x, ids, from[k], from[k + 1], runs, out[k], par);
+        }, null);
+        for (boolean b : same) {
+            if (b) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The first index in {@code [a, b)} of a run (increasing ids) whose id is at least {@code id}. */
+    private static int firstAtLeast(Store.Longs ids, int a, int b, long id) {
+        while (a < b) {
+            int mid = (a + b) >>> 1;
+            if (ids.get(mid) < id) {
+                a = mid + 1;
+            } else {
+                b = mid;
+            }
+        }
+        return a;
+    }
+
+    /**
+     * Merges the runs {@code lo[r] .. hi[r]} into the sorted list from {@code k}; true when two ids
+     * are the same.
+     */
+    private static boolean mergeRanges(IdIndex x, Store.Longs ids, int[] lo, int[] hi, int runs, long k,
+                                       Parallel par) {
+        int[] at = lo.clone();
+        long[] head = new long[runs];
+        int[] heap = new int[runs];
+        int size = 0;
+        for (int i = 0; i < runs; i++) {
+            if (at[i] < hi[i]) {
+                head[i] = ids.get(at[i]);
+                heap[size] = i;
+                up(heap, head, size++);
+            }
+        }
+        long prev = 0;
+        boolean first = true;
+        boolean same = false;
+        while (size > 0) {
+            int i = heap[0];
+            long id = head[i];
+            if (!first && id == prev) {
+                same = true;
+            }
+            first = false;
+            prev = id;
+            if ((k & (BLOCK - 1)) == 0) {
+                x.firstOfBlock[(int) (k / BLOCK)] = id;
+            }
+            x.sortedIds.set(k, id);
+            x.sortedNodes.set(k, at[i]);
+            k++;
+            if (++at[i] < hi[i]) {
+                head[i] = ids.get(at[i]);
+            } else {
+                heap[0] = heap[--size];
+            }
+            down(heap, head, size);
+            if ((k & 0xFFFFF) == 0) {
+                par.check();
+            }
+        }
+        return same;
+    }
+
+    /** Merges the runs in one go: a binary heap of runs by their next id. */
+    private static void merge(IdIndex x, Store.Longs ids, int[] start, int runs, Parallel par) {
         int[] at = new int[runs];
         long[] head = new long[runs];
         int[] heap = new int[runs];
@@ -67,9 +179,6 @@ final class IdIndex {
                 up(heap, head, size++);
             }
         }
-        x.sortedIds = store.longs("id-sorted").size(Math.max(1, n));
-        x.sortedNodes = store.ints("id-nodes").size(Math.max(1, n));
-        x.firstOfBlock = new long[(n + BLOCK - 1) / BLOCK];
         long k = 0;
         while (size > 0) {
             int i = heap[0];
@@ -86,12 +195,10 @@ final class IdIndex {
                 heap[0] = heap[--size];
             }
             down(heap, head, size);
-            if ((k & 0xFFFFF) == 0 && cancel.getAsBoolean()) {
-                throw new java.util.concurrent.CancellationException();
+            if ((k & 0xFFFFF) == 0) {
+                par.checkCancel(0);
             }
         }
-        x.count = k;
-        return x;
     }
 
     private static void up(int[] heap, long[] head, int i) {

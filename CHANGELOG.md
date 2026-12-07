@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Heap dumps open faster on several cores:** reading a heap dump now spreads most of its work over all the computer's cores (linking objects, who refers to what, the tree of what holds what, the per-class totals, and the shortest paths from the roots alongside), and so does the *wasted memory* report. A 4 GB dump with 84 million objects opens in about 19 seconds instead of 34 on an 8-core laptop, and its wasted-memory report takes 4 seconds instead of 10. The answers are the same as before, to the byte; Cancel still stops it at once. A dump read on a server uses the server's cores too, at the lowest priority. It needs no more memory or disk than before.
+
 ## 1.5.2
 
 - **Logsift froze while signing in to Copilot:** Copilot's question whether to keep the sign-in in a file came as a window that blocked all of Logsift, and it could open behind the browser you were signing in with, so Logsift looked frozen until it was found. The question is now in the assistant itself, and Logsift keeps working meanwhile. Opening the browser no longer holds the window up either.
