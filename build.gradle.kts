@@ -31,7 +31,7 @@ val duckdbClassifier: String = run {
 }
 
 /** Copilot's SDK and the runtime it was made with: always the same version. */
-val copilotSdk = "2.0.1"
+val copilotSdk = "2.0.8"
 
 /** Copilot's runtime for the system building (and later running) this. */
 val copilotClassifier: String = run {
@@ -45,18 +45,18 @@ val copilotClassifier: String = run {
 }
 
 dependencies {
-    implementation("com.formdev:flatlaf:3.7.2")
+    implementation("com.formdev:flatlaf:3.8")
     // SVG icons (menus, toolbar) in the theme's colors
-    implementation("com.formdev:flatlaf-extras:3.7.2")
+    implementation("com.formdev:flatlaf-extras:3.8")
     // SSH/SFTP for remote logs (maintained fork of JSch)
-    implementation("com.github.mwiede:jsch:0.2.20")
+    implementation("com.github.mwiede:jsch:2.28.9")
     // DuckDB (MIT) for the Query tab: SQL over tables and logs. Only this system's native
     // library: each installer is built on its own system.
-    implementation(if (anyPlatform) "org.duckdb:duckdb_jdbc:2.0.0.0" else "org.duckdb:duckdb_jdbc:2.0.0.0:$duckdbClassifier")
+    implementation(if (anyPlatform) "org.duckdb:duckdb_jdbc:2.0.1.0" else "org.duckdb:duckdb_jdbc:2.0.1.0:$duckdbClassifier")
     // the big-table cache and the SQL guard: quackjvm, on the DuckDB above (its own would bring
     // every system's native library)
-    implementation("io.github.bdarwin:quackjvm-core:1.6.1") { exclude(group = "org.duckdb") }
-    implementation("io.github.bdarwin:quackjvm-agent:1.6.1") { exclude(group = "org.duckdb") }
+    implementation("io.github.bdarwin:quackjvm-core:1.8.0") { exclude(group = "org.duckdb") }
+    implementation("io.github.bdarwin:quackjvm-agent:1.8.0") { exclude(group = "org.duckdb") }
     // GitHub Copilot's SDK (MIT) for the assistant in the window, with the Copilot runtime it was
     // made with, for this system only. Copilot programs people install change their protocol
     // (CLI 1.0.113 broke every 1.x SDK), so Logsift runs its own unless asked otherwise.
@@ -65,18 +65,18 @@ dependencies {
         runtimeOnly("com.microsoft:copilot-sdk-runtime:$copilotSdk:$copilotClassifier")
     }
     // Markdown (BSD-2) for the assistant's answers, with tables
-    implementation("org.commonmark:commonmark:0.24.0")
-    implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
+    implementation("org.commonmark:commonmark:0.33.0")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     // Vineflower (Apache 2.0) decompiles deployed classes for the code tools (code_for, log_origin)
     implementation("org.vineflower:vineflower:1.12.0")
 
-    testImplementation(platform("org.junit:junit-bom:5.14.4"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     // A real logging library that rotates files, for the rotation test.
-    testImplementation("ch.qos.logback:logback-classic:1.5.18")
+    testImplementation("ch.qos.logback:logback-classic:1.6.8")
     // an SFTP server inside the tests, for remote logs
-    testImplementation("org.apache.sshd:sshd-core:2.14.0")
-    testImplementation("org.apache.sshd:sshd-sftp:2.14.0")
+    testImplementation("org.apache.sshd:sshd-core:2.20.1")
+    testImplementation("org.apache.sshd:sshd-sftp:2.20.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -168,7 +168,7 @@ val flatlafMono = "com.formdev:flatlaf-fonts-jetbrains-mono:2.304"
 // (src/theme/java and src/theme/resources)
 val theme: SourceSet by sourceSets.creating
 dependencies {
-    "themeImplementation"("com.formdev:flatlaf:3.7.2")
+    "themeImplementation"("com.formdev:flatlaf:3.8")
     "themeImplementation"(flatlafInter)
     "themeImplementation"(flatlafMono)
 }
