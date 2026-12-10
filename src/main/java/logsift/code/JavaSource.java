@@ -403,7 +403,7 @@ public final class JavaSource {
             } else if (ident(j)) {
                 words.add(t.text());
                 if (j + 1 < end && is(j + 1, "(") && !KEYWORDS.contains(t.text())) {
-                    if (j > 0 && is(j - 1, "new")) {
+                    if (madeWithNew(j)) {
                         calls.add("new " + t.text());
                     } else if (!(j > 0 && is(j - 1, "::"))) {
                         calls.add(t.text());
@@ -413,6 +413,15 @@ public final class JavaSource {
         }
         return new Method(List.copyOf(path), name, List.copyOf(params), typeVars, toks.get(nameAt).line(),
                 toks.get(end).line(), code, strings, calls, words);
+    }
+
+    /** Whether the name at {@code j} follows {@code new}, as {@code new Foo(} or {@code new com.x.Foo(}. */
+    private boolean madeWithNew(int j) {
+        int k = j - 1;
+        while (k >= 1 && is(k, ".") && ident(k - 1)) {
+            k -= 2;
+        }
+        return k >= 0 && is(k, "new");
     }
 
     /** The simple type names of the parameters between {@code from} and {@code close}. */

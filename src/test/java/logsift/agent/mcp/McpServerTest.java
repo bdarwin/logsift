@@ -293,7 +293,7 @@ class McpServerTest {
                 "network_check", "filter", "timeline", "follow", "list_files", "profile_columns",
                 "merge_tables", "show_entry", "compare_heap_dumps", "compare_histograms", "compare_profiles",
                 "compare_thread_dumps", "record_profile", "merge3", "list_bookmarks", "list_log_formats",
-                "jar_info", "code_for", "log_origin"),
+                "jar_info", "code_for", "log_origin", "regression_for", "code_hotspots"),
                 tools.stream().map(t -> map(t).get("name")).toList());
         for (Object t : tools) {
             Map<String, Object> d = map(t);

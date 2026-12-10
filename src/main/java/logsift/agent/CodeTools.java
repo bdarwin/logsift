@@ -25,7 +25,7 @@ public final class CodeTools {
     private CodeTools() {}
 
     public static List<Tool> all() {
-        return List.of(JAR_INFO, CODE_FOR, LOG_ORIGIN);
+        return List.of(JAR_INFO, CODE_FOR, LOG_ORIGIN, REGRESSION_FOR, CODE_HOTSPOTS);
     }
 
     private record Def(String name, String title, String description, Map<String, Object> inputSchema, Body body)
@@ -62,16 +62,34 @@ public final class CodeTools {
                     + AGAIN,
             programArgs().bool("libraries", "List every library (default: the first 25).")
                     .string("filter", "Only libraries whose name has this text (spring, jackson).", false)
+                    .string("repo", "A git repository here with the program's source: finds the commit it was built "
+                            + "from, by comparing its methods with the commits made before its build.", false)
+                    .string("branch", "With repo: the branch to look on (default: the one checked out).", false)
                     .integer("max_chars", "Longest answer (default 24000).", false).build(),
             (a, w) -> {
                 int max = LogTools.maxChars(a);
+                if (a.has("branch") && !a.has("repo")) {
+                    throw new Tool.Failure("branch needs repo: the git repository (a folder here) with the source.");
+                }
+                GitRepo repo = a.has("repo") ? repo(a, w) : null;
                 JavaProgram p = program(a, w);
                 w.await("code-libs:" + p.deployed().key(), "looking through the libraries of " + p.deployed().label(),
                         () -> {
                             p.scanLibraries();
                             return Boolean.TRUE;
                         });
-                return w.finish(p.info(a.bool("libraries", false), a.string("filter", "")) + "\n\ncode_for "
+                String built = "";
+                if (repo != null) {
+                    String branch = a.has("branch") ? a.string("branch").strip() : repo.current();
+                    try {
+                        built = "\n\n" + w.await("code-built:" + p.deployed().key() + ":" + repo.dir() + ":"
+                                        + repo.resolve(branch), "comparing " + p.deployed().label() + " with the commits of "
+                                        + branch, () -> p.builtFrom(repo, branch, () -> Thread.currentThread().isInterrupted()));
+                    } catch (IOException e) {
+                        throw new Tool.Failure(e.getMessage());
+                    }
+                }
+                return w.finish(p.info(a.bool("libraries", false), a.string("filter", "")) + built + "\n\ncode_for "
                         + "(a stack frame) and log_origin (a log line) look into its code.", max);
             });
 
@@ -173,6 +191,178 @@ public final class CodeTools {
                 return w.finish(p.origin(message, limit, a.bool("code", true), lines), max);
             });
 
+    static final Tool REGRESSION_FOR = new Def("regression_for", "What changed between two builds",
+            "Two builds of a Java program compared method by method, from their jars: the methods whose bytecode "
+                    + "changed (line numbers aside: a method that only moved doesn't count), those added and removed, by "
+                    + "class, and the libraries whose versions changed. Where to look first when a new release "
+                    + "misbehaves; then code_for on a changed method." + AGAIN,
+            new Tool.Schema().string("before", "The older build: its jar, WAR or folder.", true)
+                    .string("after", "The newer build: its jar, WAR or folder.", true)
+                    .string("filter", "Only classes whose name has this text (com.acme.orders, Service).", false)
+                    .integer("limit", "Most methods listed per kind (default 40, at most 500).", false)
+                    .integer("max_chars", "Longest answer (default 24000).", false).build(),
+            (a, w) -> {
+                int max = LogTools.maxChars(a);
+                int limit = (int) a.number("limit", 40, 1, 500);
+                Path pb = w.check(jarPath(a.string("before"), w), "read the program");
+                Path pa = w.check(jarPath(a.string("after"), w), "read the program");
+                boolean same = name(pb).equals(name(pa)); // two builds of orders.jar: say which folder
+                JavaProgram before = open(List.of(pb), same ? pb.toString() : name(pb), w);
+                JavaProgram after = open(List.of(pa), same ? pa.toString() : name(pa), w);
+                w.await("code-libs:" + before.deployed().key() + "|" + after.deployed().key(), "looking through the "
+                        + "libraries of both", () -> {
+                            before.scanLibraries();
+                            after.scanLibraries();
+                            return Boolean.TRUE;
+                        });
+                return w.finish(regressionText(before, after, logsift.code.JarDiff.compare(before, after,
+                        a.string("filter", "")), limit), max);
+            });
+
+    static String regressionText(JavaProgram before, JavaProgram after, logsift.code.JarDiff.Result r, int limit) {
+        StringBuilder b = new StringBuilder();
+        b.append(before.deployed().label()).append(" → ").append(after.deployed().label()).append(": ");
+        int n = r.changed().size() + r.added().size() + r.removed().size();
+        if (n == 0) {
+            b.append("the same code in their own ").append(r.classesAfter()).append(" classes (by their bytecode, line "
+                    + "numbers aside).\n");
+        } else {
+            b.append(r.classesChanged()).append(" of ").append(Math.max(r.classesBefore(), r.classesAfter()))
+                    .append(" classes differ: ").append(r.changed().size()).append(" methods changed, ")
+                    .append(r.added().size()).append(" added, ").append(r.removed().size())
+                    .append(" removed (by their bytecode, line numbers aside).\n");
+        }
+        changes(b, "Changed", r.changed(), limit, true);
+        changes(b, "Added", r.added(), limit, false);
+        changes(b, "Removed", r.removed(), limit, false);
+        if (r.libraries().isEmpty()) {
+            b.append("\nLibraries: the same versions.\n");
+        } else {
+            b.append("\nLibraries that changed:\n");
+            r.libraries().forEach(l -> b.append("- ").append(l).append('\n'));
+        }
+        if (!r.changed().isEmpty()) {
+            b.append("\ncode_for jar=<either build> class=<class> method=<method> shows one.");
+        }
+        return b.toString().stripTrailing();
+    }
+
+    private static void changes(StringBuilder b, String title, List<logsift.code.JarDiff.Change> l, int limit,
+                                boolean both) {
+        if (l.isEmpty()) {
+            return;
+        }
+        b.append('\n').append(title).append(":\n");
+        if (both) {
+            b.append("| method | lines before | lines after |\n|---|---|---|\n");
+        }
+        for (int i = 0; i < Math.min(limit, l.size()); i++) {
+            logsift.code.JarDiff.Change c = l.get(i);
+            if (both) {
+                b.append("| ").append(c.name()).append(" | ").append(lines(c.before())).append(" | ")
+                        .append(lines(c.after())).append(" |\n");
+            } else {
+                logsift.code.ClassFile.Method m = c.after() != null ? c.after() : c.before();
+                b.append("- ").append(c.name()).append(m.lines().length == 0 ? "" : ", " + lines(m)).append('\n');
+            }
+        }
+        if (l.size() > limit) {
+            b.append("… ").append(l.size() - limit).append(" more (limit=").append(l.size()).append(", or a filter).\n");
+        }
+    }
+
+    private static String lines(logsift.code.ClassFile.Method m) {
+        return m.lines().length == 0 ? "?" : m.firstLine() == m.lastLine() ? "line " + m.firstLine()
+                : "lines " + m.firstLine() + "–" + m.lastLine();
+    }
+
+    static final Tool CODE_HOTSPOTS = new Def("code_hotspots", "The program's own hottest code",
+            "The program's own methods that a profile (a .jfr recording or collapsed stacks) spends the most in, "
+                    + "matched to the deployed jar: each with its share of the time (of its own, and with what it calls), "
+                    + "where it is in the jar and its lines, and the hottest one's code, decompiled. Library and JDK "
+                    + "methods are left out. analyze_profile explains the whole profile." + AGAIN,
+            programArgs().string("profile", "The profile: a .jfr file or collapsed stacks.", true)
+                    .integer("limit", "How many methods (default 10, at most 100).", false)
+                    .bool("code", "Show the hottest method's code (default true).")
+                    .integer("lines", "Most lines of code shown (default 40, at most 300).", false)
+                    .integer("max_chars", "Longest answer (default 24000).", false).build(),
+            (a, w) -> {
+                int max = LogTools.maxChars(a);
+                int limit = (int) a.number("limit", 10, 1, 100);
+                int lines = (int) a.number("lines", 40, 5, 300);
+                Path file = w.check(Workspace.path(a.string("profile")), "read the profile");
+                if (!Files.isRegularFile(file)) {
+                    throw new Tool.Failure("Not a file: " + file + ". Give a .jfr or collapsed-stack file.");
+                }
+                List<logsift.jvm.Profile> profiles;
+                try {
+                    profiles = w.await("profile:" + file + ":" + Files.getLastModifiedTime(file).toMillis(),
+                            "reading " + file.getFileName(), () -> logsift.jvm.Profiler.open(file));
+                } catch (IOException e) {
+                    throw new Tool.Failure(e.getMessage());
+                }
+                JavaProgram p = program(a, w);
+                return w.finish(hotspotsText(p, profiles, limit, a.bool("code", true), lines), max);
+            });
+
+    static String hotspotsText(JavaProgram p, List<logsift.jvm.Profile> profiles, int limit, boolean code, int lines)
+            throws IOException {
+        StringBuilder b = new StringBuilder();
+        JavaProgram.Located hottest = null;
+        for (logsift.jvm.Profile prof : profiles) {
+            long total = Math.max(1, prof.total());
+            List<String[]> rows = new ArrayList<>();
+            for (logsift.jvm.Profile.Method m : prof.hottest(5_000)) {
+                String name = m.name().replace('/', '.');
+                int dot = name.lastIndexOf('.');
+                if (dot <= 0) {
+                    continue;
+                }
+                String cls = name.substring(0, dot).replace('.', '/');
+                if (p.index().get(cls) == null) {
+                    continue; // a library's or the JDK's
+                }
+                JavaProgram.Located l;
+                try {
+                    l = p.locate(cls, name.substring(dot + 1), 0);
+                } catch (JavaProgram.NotFound e) {
+                    continue;
+                }
+                if (hottest == null) {
+                    hottest = l;
+                }
+                rows.add(new String[] {JavaProgram.name(cls, l.method()), pct(m.self(), total), pct(m.total(), total),
+                        lines(l.method())});
+                if (rows.size() == limit) {
+                    break;
+                }
+            }
+            b.append(prof.title()).append(" (").append(prof.amount(prof.total())).append("): ");
+            if (rows.isEmpty()) {
+                b.append("none of ").append(p.deployed().label()).append("'s own methods appear in it.\n\n");
+                continue;
+            }
+            b.append("the program's own hottest methods in ").append(p.deployed().label()).append(":\n")
+                    .append("| method | own time | with what it calls | lines |\n|---|---|---|---|\n");
+            for (String[] r : rows) {
+                b.append("| ").append(String.join(" | ", r)).append(" |\n");
+            }
+            b.append('\n');
+        }
+        if (code && hottest != null) {
+            b.append("The hottest:\n").append(p.code(hottest, 0, lines)).append('\n');
+        }
+        return b.toString().stripTrailing();
+    }
+
+    private static String pct(long part, long whole) {
+        return String.format(Locale.ROOT, "%.1f%%", 100.0 * part / whole);
+    }
+
+    private static String name(Path p) {
+        return p.getFileName() + (Files.isDirectory(p) ? " (folder)" : "");
+    }
+
     // ---------------------------------------------------------------- the program and the repository
 
     /** The program the arguments name, read once per session (its index cached in Logsift's folder). */
@@ -192,7 +382,7 @@ public final class CodeTools {
             return fromServer(a.string("server").strip(), a.string("jar").strip(), w);
         }
         Path p = w.check(jarPath(a.string("jar"), w), "read the program");
-        return open(List.of(p), p.getFileName() + (Files.isDirectory(p) ? " (folder)" : ""), w);
+        return open(List.of(p), name(p), w);
     }
 
     /** A jar's path, or a service from the log locations: the one jar or WAR in its folders or just above them. */

@@ -6,13 +6,15 @@ description: How agents go from a stack trace or log line to the deployed Java c
 
 # From logs to code
 
-A stack trace says *where* something failed: `at com.acme.orders.OrderService.total(OrderService.java:118)`. To say *why*, an agent needs the code at line 118, and it has to be the code that ran, not whatever is on your branch today. Logsift gives agents three tools for that (for coding agents, the assistant and your own program alike):
+A stack trace says *where* something failed: `at com.acme.orders.OrderService.total(OrderService.java:118)`. To say *why*, an agent needs the code at line 118, and it has to be the code that ran, not whatever is on your branch today. Logsift gives agents tools for that (for coding agents, the assistant and your own program alike):
 
 | Tool | Give it | It answers |
 |---|---|---|
 | **jar_info** | the deployed jar (or a running JVM) | What the jar is: a Spring Boot jar, a WAR or a plain jar with `lib/`; when it was built and its version; its own classes by package; its libraries with versions |
 | **code_for** | a stack frame or a whole stack trace (or a class, method and line); optionally your repository and a branch | The method that ran, **decompiled from the jar**, with the frame's line marked; with a repository, whether that method looks unchanged, moved, changed or gone on the branch, and its source there |
 | **log_origin** | a log line | Which methods wrote it: those whose strings make up the message (`{}`, `%s` and string concatenation match any value), best first, with the logging call's line and the first one's code |
+| **regression_for** | two builds' jars (`before`, `after`) | The methods whose code changed between them, those added and removed, by class, and the libraries whose versions changed: where to look first when a new release misbehaves |
+| **code_hotspots** | a profile (`.jfr` or collapsed stacks) and the jar | The program's own methods the profile spends the most in, with their share of the time and their lines, and the hottest one's code |
 
 They only read. Logsift never changes your repository, and never changes or removes anything on a server.
 
@@ -50,6 +52,10 @@ The deployed jar and your branches drift apart: a fix merged since, a method mov
 | **gone** | The class on the branch has no such method (other methods of that name are listed) |
 | **not on the branch** | No source file for the class on the branch: moved, renamed or removed |
 
+### Which commit was it built from?
+
+`jar_info` with `repo` (and a `branch`) looks for the commit the jar was built from, when the jar doesn't name one: it takes the commits made in the 30 days up to the jar's build time (from `build-info.properties`, the manifest, or the newest class in the jar; without one, the latest 60 commits) and compares the deployed methods with the source at each. Only the files that changed among those commits tell them apart, so only those are read. It answers with the commit where all methods fit, or several in a row when only other files changed between them; otherwise *no exact match* with the closest, or *no match*: built from changes that weren't committed, from another branch, or from older code.
+
 *Looks unchanged* compares what both say about the method, not every byte: a change that keeps the same lines, strings and calls (a `<` that became `<=`) can't be seen this way. The branch's source is shown with it, so the agent can read it.
 
 ## Decompiled code
@@ -71,6 +77,14 @@ That's why every line of decompiled code is shown with the **source line it came
 A long method shows its first line and the lines around the mark (`lines=` for more). When the frame's line isn't a line of that method in the jar, the answer says so: the log came from another build than the jar you gave.
 
 Fix suggestions belong on the branch's source, not on the decompiled text: ask the agent to use `code_for` with `repo` and `branch` before it proposes a change.
+
+## Between two builds
+
+`regression_for before=orders-1.4.1.jar after=orders-1.4.2.jar` compares the program's own classes method by method, by their bytecode with line numbers set aside: a method that only moved because code above it changed isn't listed. A lambda counts as part of the method it is written in. It lists the changed methods with their lines in each build, the added and removed ones, and the libraries that were added, removed or changed version. `filter=com.acme.orders` keeps only some classes.
+
+## Hot code from a profile
+
+`code_hotspots` reads a profile (a Flight Recorder recording or collapsed stacks, as [Profiling](profiling.md) does) and keeps only the program's own methods found in the jar: each with its share of the time, of its own and with what it calls, and its lines, then the hottest one's code. Profiles name methods without line numbers, so nothing is marked. `analyze_profile` explains the whole profile, libraries and the JDK included.
 
 ## What gets masked
 

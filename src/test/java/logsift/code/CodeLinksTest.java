@@ -361,6 +361,54 @@ class CodeLinksTest {
         assertFalse(Files.exists(repoDir.resolve(".git/index.lock")));
     }
 
+    @Test
+    void theCommitAJarWasBuiltFrom() throws Exception {
+        Path repoDir = CodeFixtures.repo(dir.resolve("r2"));
+        assumeTrue(repoDir != null, "git isn't installed here");
+        GitRepo repo = GitRepo.open(repoDir);
+        String mainCommit = repo.resolve("main");
+        String nextCommit = repo.resolve("next");
+        // built on 30 November: only the commit on main was made before it, also when looking on next
+        try (JavaProgram p = JavaProgram.open(Deployed.open(built.springBoot()), null, null)) {
+            String onNext = p.builtFrom(repo, "next", null);
+            assertTrue(onNext.contains(": commit " + mainCommit.substring(0, 10) + " ("), onNext);
+            assertTrue(onNext.contains("\"Orders as released\""), onNext);
+            assertTrue(onNext.contains("methods compared fit"), onNext);
+        }
+        // a build of next, a day later: both commits were made before it, next's fits
+        CodeFixtures.Built v2 = CodeFixtures.build(dir.resolve("built-v2"), ORDERS_V2);
+        v2.buildTime = "2026-12-01T10\\:00\\:00Z";
+        try (JavaProgram p = JavaProgram.open(Deployed.open(v2.springBoot()), null, null)) {
+            String onNext = p.builtFrom(repo, "next", null);
+            assertTrue(onNext.contains(": commit " + nextCommit.substring(0, 10)), onNext);
+            String onMain = p.builtFrom(repo, "main", null);
+            assertTrue(onMain.contains("no exact match") || onMain.contains("no match"), onMain);
+            assertFalse(onMain.contains(": commit "), onMain);
+        }
+    }
+
+    @Test
+    void twoBuildsComparedMethodByMethod() throws Exception {
+        CodeFixtures.Built v2 = CodeFixtures.build(dir.resolve("built-v2b"), ORDERS_V2);
+        try (JavaProgram a = JavaProgram.open(Deployed.open(built.springBoot()), null, null);
+             JavaProgram b = JavaProgram.open(Deployed.open(v2.springBoot()), null, null)) {
+            JarDiff.Result r = JarDiff.compare(a, b, "");
+            assertEquals(List.of("com.acme.orders.OrderService.total(List, String)"),
+                    r.changed().stream().map(JarDiff.Change::name).toList(), "cancel only moved: not changed");
+            assertEquals(List.of("com.acme.orders.OrderService.validate(List)"),
+                    r.added().stream().map(JarDiff.Change::name).toList());
+            assertEquals(List.of("com.acme.orders.OrderService.remove(String)"),
+                    r.removed().stream().map(JarDiff.Change::name).toList());
+            assertEquals(1, r.classesChanged());
+            assertEquals(List.of(), r.libraries());
+            assertEquals(0, JarDiff.compare(a, b, "com.acme.log").changed().size(), "filtered");
+        }
+        assertEquals(List.of("greeting 1.2.3 → 1.3.0", "added jackson 2.17", "removed old 1"), JarDiff.libraries(
+                List.of(new Deployed.Library("g.jar", "greeting", "1.2.3", ""), new Deployed.Library("o.jar", "old", "1", "")),
+                List.of(new Deployed.Library("g.jar", "greeting", "1.3.0", ""), new Deployed.Library("j.jar", "jackson",
+                        "2.17", ""))));
+    }
+
     // ---------------------------------------------------------------- log lines
 
     @Test

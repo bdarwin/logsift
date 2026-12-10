@@ -417,6 +417,49 @@ public final class JavaProgram implements CodeSource {
         return b.toString();
     }
 
+    // ---------------------------------------------------------------- the commit it was built from
+
+    /**
+     * Which commit on {@code rev} the jar was built from, tried on the commits made up to its build
+     * time: the deployed methods compared with the source at each. Says "no match" when none fits.
+     */
+    public String builtFrom(GitRepo repo, String rev, BooleanSupplier stop) throws IOException, InterruptedException {
+        long built = deployed.buildTime();
+        BuiltCommit.Result r = BuiltCommit.find(index, repo, rev, built, stop);
+        StringBuilder b = new StringBuilder("Built from, on ").append(rev).append(" of ").append(repo.dir()).append(": ");
+        if (r.tried() == 0) {
+            return b.append("no commits ").append(built > 0 ? "up to its build time (" + java.time.Instant.ofEpochMilli(
+                    built) + ")" : "").append(" to compare with.").toString();
+        }
+        if (r.methods() == 0) {
+            return b.append("can't tell: none of its classes has a source file on ").append(rev).append('.').toString();
+        }
+        String span = r.tried() + (r.tried() == 1 ? " commit" : " commits") + (built > 0 ? " made in the 30 days up to its "
+                + "build (" + java.time.Instant.ofEpochMilli(built) + ")" : " (its build time is unknown: the latest)");
+        if (r.exact()) {
+            GitRepo.Commit c = r.best().get(0);
+            b.append(r.best().size() == 1 ? "commit " + describe(c) : "one of " + r.best().size() + " commits with the "
+                    + "same code for its classes, from " + describe(r.best().get(r.best().size() - 1)) + " to "
+                    + describe(c));
+            b.append(". All ").append(r.methods()).append(" methods compared fit (").append(r.files())
+                    .append(r.files() == 1 ? " source file" : " source files").append(" that tell the ").append(span)
+                    .append(" apart).");
+        } else if (r.matched() * 10 >= r.methods() * 9) {
+            b.append("no exact match. Closest: ").append(describe(r.best().get(0))).append(", where ").append(r.matched())
+                    .append(" of ").append(r.methods()).append(" methods fit (of ").append(span)
+                    .append("): built from changes not committed, or from another branch?");
+        } else {
+            b.append("no match among the ").append(span).append(": at best ").append(r.matched()).append(" of ")
+                    .append(r.methods()).append(" methods fit. Built from another branch or older code?");
+        }
+        return b.toString();
+    }
+
+    private static String describe(GitRepo.Commit c) {
+        return c.id().substring(0, Math.min(10, c.id().length())) + " (" + java.time.Instant.ofEpochSecond(c.time())
+                + ", \"" + (c.subject().length() > 60 ? c.subject().substring(0, 60) + "…" : c.subject()) + "\")";
+    }
+
     // ---------------------------------------------------------------- the branch
 
     /**

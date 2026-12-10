@@ -127,6 +127,10 @@ public final class Guide {
                 "repo", "~/src/orders", "branch", "release/2.3"));
         put("log_origin", "which code wrote a log line", args("jar", "/opt/orders/orders.jar", "message",
                 "Order for 4711 too big: 120"));
+        put("regression_for", "which methods changed between two builds", args("before",
+                "/opt/releases/orders-1.4.1.jar", "after", "/opt/releases/orders-1.4.2.jar"));
+        put("code_hotspots", "the program's own methods a profile spends the most in", args("profile",
+                "~/profiles/orders.jfr", "jar", "/opt/orders/orders.jar"));
         // tools that change something
         put("export_lines", "save the lines about one order to a new file", args("log", LOG, "query", "order 4711",
                 "whole_entries", true, "save_to", "~/logs/orders/order-4711.log"));
@@ -295,6 +299,9 @@ public final class Guide {
         row(b, tools, "\"Show me the code of this stack frame\"", "code_for", "decompiled from the jar, line marked; "
                 + "`repo`+`branch` for the source");
         row(b, tools, "\"Which code wrote this log line?\"", "log_origin", "the logging call, from the jar's strings");
+        row(b, tools, "\"What changed in the new release?\"", "regression_for", "two jars, method by method, and "
+                + "libraries");
+        row(b, tools, "\"Which of our methods is slow?\" (a profile)", "code_hotspots", "a profile matched to the jar");
         row(b, tools, "\"Save these lines to a file\"", "export_lines", "changes something: a new file");
         row(b, tools, "\"Save the differences\"", "export_diff", "changes something: a new file");
         row(b, tools, "\"Bookmark line 1200\"", "set_bookmark", "changes something; `list_bookmarks` reads them");
@@ -356,6 +363,8 @@ public final class Guide {
                 gone on the branch, with its source there. Propose a fix against the branch's source, not the \
                 decompiled text.
                 4. For a log line without a stack trace: `log_origin` with the `message` first.
+                5. "Since the new release": `regression_for` with the `before` and `after` jars; `jar_info` with \
+                `repo` finds the commit a jar was built from.
 
                 **A crash**
                 1. `analyze_crash` on the file. 2. `crash_threads` (filter by the crashed thread or "lock"). \

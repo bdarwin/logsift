@@ -132,6 +132,30 @@ public final class GitRepo {
         return out;
     }
 
+    /** The blob id of each of these files on a commit (those it has). */
+    public Map<String, String> blobs(String commit, List<String> paths) throws IOException {
+        check(commit);
+        List<String> args = new ArrayList<>(List.of("ls-tree", "-z", commit, "--"));
+        args.addAll(paths);
+        Map<String, String> out = new java.util.HashMap<>();
+        for (String e : splitZ(run(60, args.toArray(String[]::new)))) {
+            int tab = e.indexOf('\t');
+            String[] head = tab < 0 ? new String[0] : e.substring(0, tab).split(" ");
+            if (head.length == 3 && head[1].equals("blob")) {
+                out.put(e.substring(tab + 1), head[2]);
+            }
+        }
+        return out;
+    }
+
+    /** A file's content by its blob id. */
+    public String blob(String id) throws IOException {
+        if (!id.matches("[0-9a-f]{7,64}")) {
+            throw new IOException("Not a blob id: " + id);
+        }
+        return run(30, "cat-file", "blob", id);
+    }
+
     /** The files changed between two commits. */
     public List<String> changed(String from, String to) throws IOException {
         return splitZ(run(60, "diff", "--name-only", "-z", from, to));

@@ -287,6 +287,8 @@ public final class CodeFixtures {
         public final Map<String, byte[]> app;
         public final byte[] greetingJar;
         public final byte[] utilJar;
+        /** build.time in build-info.properties (escaped as properties write it), or null for none. */
+        public String buildTime = "2026-11-30T10\\:12\\:00Z";
 
         Built(Path dir, Map<String, byte[]> app, byte[] greetingJar, byte[] utilJar) {
             this.dir = dir;
@@ -302,8 +304,8 @@ public final class CodeFixtures {
                 e.put("BOOT-INF/classes/" + c.getKey(), c.getValue());
             }
             e.put("BOOT-INF/classes/META-INF/build-info.properties", ("build.artifact=orders\nbuild.group=com.acme\n"
-                    + "build.name=orders\nbuild.time=2026-11-30T10\\:12\\:00Z\nbuild.version=1.4.2\n")
-                    .getBytes(StandardCharsets.ISO_8859_1));
+                    + "build.name=orders\n" + (buildTime == null ? "" : "build.time=" + buildTime + "\n")
+                    + "build.version=1.4.2\n").getBytes(StandardCharsets.ISO_8859_1));
             e.put("BOOT-INF/lib/greeting-1.2.3.jar", greetingJar);
             e.put("BOOT-INF/lib/acme-util.jar", utilJar);
             e.put("BOOT-INF/classpath.idx", "- \"BOOT-INF/lib/greeting-1.2.3.jar\"\n- \"BOOT-INF/lib/acme-util.jar\"\n"
@@ -346,6 +348,11 @@ public final class CodeFixtures {
 
     /** Compiles the order service (as {@link #ORDERS_V1}), its logger, main class and libraries into {@code dir}. */
     public static Built build(Path dir) throws IOException {
+        return build(dir, ORDERS_V1);
+    }
+
+    /** The same with another order service (as {@link #ORDERS_V2}: a later build). */
+    public static Built build(Path dir, String orders) throws IOException {
         Files.createDirectories(dir);
         Map<String, byte[]> greeting = compile(dir, Map.of("com/acme/greeting/Greeter.java", GREETER));
         Map<String, byte[]> lib = new LinkedHashMap<>(greeting);
@@ -366,7 +373,7 @@ public final class CodeFixtures {
         byte[] utilJar = jar(manifest("Implementation-Title", "acme-util", "Implementation-Version", "0.9.1"), util, false);
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("com/acme/log/Log.java", LOG);
-        sources.put("com/acme/orders/OrderService.java", ORDERS_V1);
+        sources.put("com/acme/orders/OrderService.java", orders);
         sources.put("com/acme/orders/Main.java", MAIN);
         Map<String, byte[]> app = compile(dir, sources, greetingFile);
         return new Built(dir, app, greetingJar, utilJar);

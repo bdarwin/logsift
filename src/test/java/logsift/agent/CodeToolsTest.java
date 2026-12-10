@@ -112,7 +112,8 @@ class CodeToolsTest {
             assertTrue(names.contains(t.name()), t.name());
             assertTrue(Guide.EXAMPLES.containsKey(t.name()), "a guide example for " + t.name());
         }
-        assertEquals(List.of("jar_info", "code_for", "log_origin"), CodeTools.all().stream().map(Tool::name).toList());
+        assertEquals(List.of("jar_info", "code_for", "log_origin", "regression_for", "code_hotspots"),
+                CodeTools.all().stream().map(Tool::name).toList());
     }
 
     @Test
@@ -182,6 +183,43 @@ class CodeToolsTest {
         assertTrue(marks(r, WARN), r);
         String missing = call(CodeTools.LOG_ORIGIN, "jar", jar.toString());
         assertEquals("FAILED Missing argument: message", missing);
+    }
+
+    @Test
+    void jarInfoFindsTheCommitItWasBuiltFrom() throws Exception {
+        assumeTrue(repo != null, "git isn't installed here");
+        String r = call(CodeTools.JAR_INFO, "jar", jar.toString(), "repo", repo.toString(), "branch", "next");
+        assertTrue(r.contains("Built from, on next of "), r);
+        assertTrue(r.contains("\"Orders as released\""), r);
+    }
+
+    @Test
+    void regressionForTwoBuilds() throws Exception {
+        CodeFixtures.Built v2 = CodeFixtures.build(dir.resolve("work/v2"), CodeFixtures.ORDERS_V2);
+        Path after = v2.springBoot();
+        String r = call(CodeTools.REGRESSION_FOR, "before", jar.toString(), "after", after.toString());
+        assertTrue(r.startsWith(jar.toRealPath() + " → " + after.toRealPath() + ": 1 of 4 classes differ: 1 methods "
+                + "changed, 1 added, 1 removed"), r);
+        assertTrue(r.contains("| com.acme.orders.OrderService.total(List, String) | lines 10–18 | lines 10–19 |"), r);
+        assertTrue(r.contains("- com.acme.orders.OrderService.validate(List), lines "), r);
+        assertTrue(r.contains("Removed:\n- com.acme.orders.OrderService.remove(String), line 27"), r);
+        assertTrue(r.contains("Libraries: the same versions."), r);
+        String missing = call(CodeTools.REGRESSION_FOR, "before", jar.toString());
+        assertEquals("FAILED Missing argument: after", missing);
+    }
+
+    @Test
+    void hotspotsOfAProfileInTheProgramsOwnCode() throws Exception {
+        Path profile = Files.writeString(dir.resolve("work/orders.collapsed"), """
+                java.lang.Thread.run;com.acme.orders.Main.main;com.acme.orders.OrderService.total 70
+                java.lang.Thread.run;com.acme.orders.Main.main;com.acme.orders.OrderService.cancel;com.acme.log.Log.info;java.io.PrintStream.println 25
+                java.lang.Thread.run;org.other.Lib.work 5
+                """);
+        String r = call(CodeTools.CODE_HOTSPOTS, "jar", jar.toString(), "profile", profile.toString());
+        assertTrue(r.contains("| com.acme.orders.OrderService.total(List, String) | 70.0% | 70.0% | lines 10–18 |"), r);
+        assertTrue(r.contains("| com.acme.orders.OrderService.cancel(String, int) | 0.0% | 25.0% |"), r);
+        assertFalse(r.contains("org.other") || r.contains("Thread.run"), "only the program's own: " + r);
+        assertTrue(r.contains("The hottest:\ncom.acme.orders.OrderService.total(List, String), in "), r);
     }
 
     @Test
