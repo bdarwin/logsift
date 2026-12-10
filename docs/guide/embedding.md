@@ -6,27 +6,149 @@ description: Putting Logsift's log viewer in a Java Swing program of your own, w
 
 # Logsift in your own program
 
-A Java program can use two parts of Logsift:
+This page is for teams who want Logsift inside their own program: its tools for an assistant or model, and its log viewer in a Java Swing window. Start with [Quick start](#quick-start); the rest of the page is the reference.
 
-- **Its tools** (search, filters, insights, thread and heap dumps, and the rest), called in the same process or over MCP: see [Embedding Logsift in your own program](agents.md#embedding-logsift-in-your-own-program) on the Coding agents page.
-- **Its log viewer**, as a Swing component in your own window: one log with its find bar, filters, timeline, bookmarks, Find results, insights, exceptions, metrics and query, as in a tab of Logsift's window. This page is about the viewer.
+## What you can use
 
-Logsift's own window uses the same component for its log tabs.
+| Part | For | How |
+|---|---|---|
+| **Logsift's tools** (search, filters, insights, thread and heap dumps, compare, and the rest) | Any program, any language | Start `logsift-mcp` and talk MCP over standard input and output: see [Coding agents](agents.md#embedding-logsift-in-your-own-program) |
+| | A Java program | `LogsiftTools`, in the same process: see [Logsift's tools on the same logs](#logsifts-tools-on-the-same-logs) and [Coding agents](agents.md#embedding-logsift-in-your-own-program) |
+| **The log viewer**: one log with its find bar, filters, timeline, bookmarks, Find results, insights, exceptions, metrics and query, as in a tab of Logsift | A Java Swing program | `LogViewer`: this page |
+
+Logsift's own window uses the same log viewer for its log tabs, so it behaves the same as in Logsift. The assistant and Logsift's other views (threads, GC, heap, compare) will follow the same pattern.
 
 ![Logsift's log viewer in a plain window of another program, in Swing's own Metal look](../screenshots/embedded-viewer.png)
 
-## What you need
+## Quick start
 
-Java 21 or newer, and these jars on the class path. They are all in the `lib` folder of Logsift's *any Java* zip (`Logsift-<version>-any-java21.zip` on the releases page, or `./gradlew distZip -PanyPlatform`); Logsift is not on Maven Central.
+**1. Get the jars.** Download `Logsift-<version>-any-java21.zip` from the [releases page](https://github.com/bdarwin/logsift/releases) (or build it: `./gradlew distZip -PanyPlatform`) and copy its `lib` folder into your project, for example as `libs/logsift`. Logsift isn't on Maven Central.
+
+**2. Add them to your build.** Gradle (Kotlin):
+
+```kotlin
+dependencies {
+    implementation(fileTree("libs/logsift") { include("*.jar") })
+}
+```
+
+Maven: install `logsift-<version>.jar` and the other jars with `mvn install:install-file`, or use a repository of your own. Plain `javac`: `-cp "libs/logsift/*"`, and add `-proc:none` (one of the jars brings annotation processors your code doesn't need).
+
+**3. Show a log, with the tools on it.** A complete program:
+
+```java
+import java.awt.BorderLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.nio.file.Path;
+import javax.swing.*;
+import logsift.embed.LogsiftTools;
+import logsift.ui.LogViewer;
+import logsift.ui.LogViewerActions;
+import logsift.ui.LogViewerHost;
+import logsift.ui.LogsiftContext;
+
+public class QuickStart {
+    public static void main(String[] args) {
+        Path log = Path.of(args[0]);
+        Path home = Path.of(System.getProperty("user.home"), ".myapp", "logsift");
+
+        // 1. Once per program: where Logsift keeps what it remembers, and its tools for your model
+        LogsiftContext logsift = LogsiftContext.of(home);
+        LogsiftTools tools = LogsiftTools.builder()
+                .home(home)
+                .root(log.toAbsolutePath().getParent())        // folders the tools may read
+                .approver((what, detail) -> askThePerson(what, detail))
+                .client("my app")
+                .build();
+
+        SwingUtilities.invokeLater(() -> {
+            // 2. A viewer per log, on the Swing thread
+            LogViewer viewer;
+            try {
+                viewer = LogViewer.opener(logsift)
+                        .host(new LogViewerHost() {})          // override what your app can do
+                        .open(log);
+            } catch (java.io.IOException e) {
+                JOptionPane.showMessageDialog(null, "Can't open " + log + ": " + e.getMessage());
+                return;
+            }
+            viewer.shareWith(tools);                           // the tools see this log as "log:1"
+
+            // 3. Its commands in your menus; their keys work without them too
+            LogViewerActions a = viewer.actions();
+            JMenu go = new JMenu("Go");
+            go.add(a.find());
+            go.add(a.goToLine());
+            go.add(a.nextError());
+            go.add(new JCheckBoxMenuItem(a.follow()));
+            JMenuBar bar = new JMenuBar();
+            bar.add(go);
+
+            JFrame frame = new JFrame("My app");
+            frame.setJMenuBar(bar);
+            frame.add(viewer, BorderLayout.CENTER);
+            frame.setSize(1100, 700);
+            frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+            frame.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosed(WindowEvent e) {
+                    viewer.close();                            // 4. Close what you open
+                    tools.close();
+                }
+            });
+            frame.setVisible(true);
+        });
+    }
+
+    static boolean askThePerson(String what, String detail) {
+        return JOptionPane.showConfirmDialog(null, detail, "Allow: " + what + "?",
+                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+    }
+}
+```
+
+**4. Run it** with Java 21 or newer:
+
+```
+java --enable-native-access=ALL-UNNAMED -cp "out:libs/logsift/*" QuickStart /var/log/orders/app.log
+```
+
+`--enable-native-access` lets DuckDB (the **Query** tab and the tools' SQL) load without a warning. Everything the viewer and the tools remember goes to `~/.myapp/logsift`, nothing to Logsift's own settings.
+
+`./gradlew embedDemo` in Logsift's source shows a fuller example: actions in menus and a toolbar, Split placed in a split pane, and a button that asks the tools what they see.
+
+## The rules
+
+1. **Swing thread.** Open, use and close viewers on the Swing thread (`SwingUtilities.invokeLater`). `openLater(path)` opens a file from a slow drive in the background and completes on the Swing thread.
+2. **One context, one tools instance per program** (or per part of it that should keep its own bookmarks and filters). Give both the same folder, so bookmarks set by the tools show in the viewer.
+3. **Close what you open.** `viewer.close()` when its tab or window goes away; `tools.close()` when your program ends. A viewer that isn't closed keeps following its file.
+4. **Handle a file that can't be opened.** `open(path)` throws `IOException` (no such file, no permission).
+5. **Ask the person.** The approver decides on thread dumps, heap dumps, servers and changes; without one, those are refused.
+6. **Use only the public types** below. Everything else in the jars is Logsift's own and may change in any release.
+
+| Type | What it is |
+|---|---|
+| `logsift.ui.LogsiftContext` | Where Logsift keeps what it remembers |
+| `logsift.ui.LogViewer` | The log viewer, a `JPanel` |
+| `logsift.ui.LogViewerActions` | Its commands as Swing `Action`s |
+| `logsift.ui.LogViewerHost` | What it may ask of your program |
+| `logsift.embed.LogsiftTools` | The tools, for your model |
+
+Upgrade by replacing the whole `lib` folder with the one from the new zip; don't mix jars of two versions. The [changelog](https://github.com/bdarwin/logsift/blob/main/CHANGELOG.md) says what changed.
+
+## What the jars are for
+
+All of `lib` on the class path is simplest. If you keep it small:
 
 | Jar | Needed for |
 |---|---|
 | `logsift-<version>.jar`, `logsift-heap-<version>.jar` | Logsift itself |
 | `flatlaf`, `flatlaf-extras`, `jsvg` | The viewer's icons. FlatLaf is *not* installed as your look and feel |
 | `quackjvm-core`, `quackjvm-agent` | Logsift's table and SQL helpers (the viewer won't open a log without them) |
-| `duckdb_jdbc` | The **Query** tab and the tools' SQL. Without it, the rest works |
-
-The other jars in `lib` (SSH, the assistant's Copilot runtime, Markdown, JSON) are for parts of Logsift you don't get with the viewer. Putting all of `lib` on the class path is simplest.
+| `duckdb_jdbc` | The **Query** tab and the tools' SQL. Without it, the rest works. The *any Java* zip's has it for every system |
+| `jsch` | The tools' SSH (heap dumps and JVMs on servers) |
+| `jackson-*`, `commonmark*`, `copilot-sdk*`, `jna`, `objenesis` | Logsift's assistant; not needed for the viewer or the tools |
 
 ## A context: where it keeps what it remembers
 
@@ -42,7 +164,7 @@ Viewers of different contexts share nothing they remember: two programs, or two 
 
 ## Opening a log
 
-On the Swing thread:
+On the Swing thread (it throws `IOException` when the file can't be read):
 
 ```java
 LogViewer viewer = LogViewer.opener(logsift)
@@ -143,6 +265,19 @@ String handle = viewer.shareWith(tools);   // "log:1"
 
 These are one per Java program, not per context: the look and its light or dark colours; the font family and tab width (Logsift's defaults unless you change them); and Logsift's background threads, which are daemon threads that sit idle when no log needs them.
 
-## Try it
+## Troubleshooting
 
-From Logsift's source, `./gradlew embedDemo` opens a plain window in Swing's Metal look with a sample log, the viewer's actions in its menus and toolbar, Split placed in a split pane, and a button that asks the tools what they see. `./gradlew embedDemo --args="/path/to/app.log"` opens your own log. It keeps everything in `build/embed-demo`.
+| What you see | Why, and what to do |
+|---|---|
+| `UnsupportedClassVersionError` | Logsift needs Java 21 or newer |
+| `NoClassDefFoundError` naming `com.formdev`, `quackjvm` or `logsift` | A jar is missing: put all of `lib` on the class path |
+| The **Query** tab says DuckDB can't be loaded | `duckdb_jdbc` is missing, or it's another system's: use the one from the *any Java* zip |
+| A warning about a *restricted method* when a log opens | Add `--enable-native-access=ALL-UNNAMED` to `java` |
+| `javac` warns about annotation processors | Add `-proc:none` |
+| The viewer stays empty, or Swing complains about the thread | It was opened off the Swing thread: use `SwingUtilities.invokeLater` |
+| A key does nothing | The viewer has to have the focus (click into the log); the key isn't taken by a component of yours first |
+| A menu item, button or banner you expected is missing | Your `LogViewerHost` doesn't override its method: see [What the viewer asks of your program](#what-the-viewer-asks-of-your-program) |
+| Bookmarks or filters show up in Logsift itself | The viewer uses `LogsiftContext.standard()`, which is Logsift's own: use `LogsiftContext.of(yourFolder)` |
+| The tools don't list the log | Call `viewer.shareWith(tools)` with the same `LogsiftTools`; the log's folder has to be under one of its `root` folders for the tools to read other files there |
+| The tools refuse a thread dump, heap dump or server | No approver, or it said no |
+| The program doesn't end after its window closes | A viewer or `LogsiftTools` wasn't closed |
