@@ -18,6 +18,7 @@ import java.util.TreeMap;
 final class Bookmarks {
     private final Path file;
     private final java.util.function.LongSupplier size;
+    private final java.util.function.Supplier<Path> home;
     private final TreeMap<Long, String> marks = new TreeMap<>();
     private final List<Runnable> listeners = new ArrayList<>();
     /** The bookmark file as last read or written: its time and size, or null if it didn't exist. */
@@ -28,7 +29,13 @@ final class Bookmarks {
      *     file in a zip, shown from an unpacked copy)
      */
     Bookmarks(Path file, java.util.function.LongSupplier shownSize) {
+        this(file, shownSize, AppState::home);
+    }
+
+    /** @param home the folder bookmarks are kept in (Logsift's own, or an embedded viewer's context's) */
+    Bookmarks(Path file, java.util.function.LongSupplier shownSize, java.util.function.Supplier<Path> home) {
         this.file = file;
+        this.home = home;
         this.size = () -> {
             try {
                 return Files.size(file);
@@ -125,7 +132,7 @@ final class Bookmarks {
     // ---------------------------------------------------------------- storage
 
     private Path store() {
-        return logsift.core.BookmarkStore.file(AppState.home(), file);
+        return logsift.core.BookmarkStore.file(home.get(), file);
     }
 
     private static String stampOf(Path p) {
@@ -151,13 +158,13 @@ final class Bookmarks {
     }
 
     private void load() {
-        marks.putAll(logsift.core.BookmarkStore.load(AppState.home(), file, size.getAsLong()));
+        marks.putAll(logsift.core.BookmarkStore.load(home.get(), file, size.getAsLong()));
         stamp = stampOf(store());
     }
 
     private void save() {
         try {
-            logsift.core.BookmarkStore.save(AppState.home(), file, size.getAsLong(), marks);
+            logsift.core.BookmarkStore.save(home.get(), file, size.getAsLong(), marks);
         } catch (IOException | RuntimeException e) {
             // not fatal: bookmarks just won't be remembered
         }

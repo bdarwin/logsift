@@ -60,6 +60,11 @@ final class InsightsPanel extends JPanel {
         /** Opens the heap dump written when the JVM ran out of memory at this line. */
         default void openHeapDump(long line) {}
 
+        /** Whether heap dumps open (a program embedding the viewer may not do it). */
+        default boolean opensHeapDumps() {
+            return true;
+        }
+
         /** The report changed (for the tab title). */
         void reportChanged(Insights.Report report);
     }
@@ -155,7 +160,7 @@ final class InsightsPanel extends JPanel {
                 logsift.core.Problems.unexpected(e); // a bug, if not a read or connection failure
                 error = e;
             } catch (OutOfMemoryError e) {
-                error = new IllegalStateException("not enough memory for this (" + MainFrame.memoryAdvice() + ")");
+                error = new IllegalStateException("not enough memory for this (" + UiKit.memoryAdvice() + ")");
             }
             Insights.Report done = r;
             Throwable failed = error;
@@ -280,7 +285,7 @@ final class InsightsPanel extends JPanel {
                     () -> explain(f.known())));
             actions.add(action("Find all", "Find all lines that show it",
                     () -> host.findAllRegex(f.known().pattern().pattern())));
-            if (f.known().id().equals("oom-heap")) {
+            if (f.known().id().equals("oom-heap") && host.opensHeapDumps()) {
                 actions.add(action("Open Heap Dump", "The heap dump the JVM wrote when it ran out of memory:"
                         + " what filled it", () -> host.openHeapDump(f.line())));
             }

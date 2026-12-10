@@ -24,19 +24,49 @@ final class Theme {
     }
 
     static boolean isDark() {
-        return FlatLaf.isLafDark();
+        return lafIsDark();
+    }
+
+    /** Set by a program embedding a log viewer: whether its look is dark (null: worked out from the look). */
+    private static volatile java.util.function.BooleanSupplier darkOverride;
+
+    static void setDarkOverride(java.util.function.BooleanSupplier isDark) {
+        darkOverride = isDark;
+        refresh();
+    }
+
+    /** Reads light or dark again (after the program embedding a viewer switched its look). */
+    static void refresh() {
+        dark = lafIsDark();
+        switches++;
+    }
+
+    /**
+     * Whether the look is dark: FlatLaf says so; another look (a program embedding a viewer) is
+     * dark when its panels are.
+     */
+    private static boolean lafIsDark() {
+        java.util.function.BooleanSupplier o = darkOverride;
+        if (o != null) {
+            return o.getAsBoolean();
+        }
+        if (UIManager.getLookAndFeel() instanceof FlatLaf) {
+            return FlatLaf.isLafDark();
+        }
+        Color bg = UIManager.getColor("Panel.background");
+        return bg != null && (0.299 * bg.getRed() + 0.587 * bg.getGreen() + 0.114 * bg.getBlue()) < 128;
     }
 
     // ---------------------------------------------------------------- colors that follow the theme
 
     /** Dark now, and how many times light and dark were switched: read when a color is painted. */
-    private static volatile boolean dark = FlatLaf.isLafDark();
+    private static volatile boolean dark = lafIsDark();
     private static volatile int switches;
 
     static {
         UIManager.addPropertyChangeListener(e -> {
             if ("lookAndFeel".equals(e.getPropertyName())) {
-                dark = FlatLaf.isLafDark();
+                dark = lafIsDark();
                 switches++;
             }
         });

@@ -49,6 +49,11 @@ final class ExceptionsPanel extends JPanel {
         /** Opens a frame's source file at its line (in the editor chosen in Settings). */
         void openSource(Exceptions.Frame frame);
 
+        /** Whether frames open their source (a program embedding the viewer may not do it). */
+        default boolean opensSource() {
+            return true;
+        }
+
         /** The number of groups changed (for the tab title). */
         void resultChanged(Exceptions.Result result);
     }
@@ -416,10 +421,14 @@ final class ExceptionsPanel extends JPanel {
         }
     }
 
-    private static void link(StringBuilder h, Exceptions.Frame f, int chain, int index) {
+    private void link(StringBuilder h, Exceptions.Frame f, int chain, int index) {
         String where = f.cls() != null ? f.cls().substring(0, Math.max(0, f.cls().lastIndexOf('.'))) : null;
-        h.append("<a href='frame:").append(chain).append(':').append(index).append("'>").append(esc(f.shortText()))
-                .append("</a>");
+        if (host.opensSource()) {
+            h.append("<a href='frame:").append(chain).append(':').append(index).append("'>")
+                    .append(esc(f.shortText())).append("</a>");
+        } else {
+            h.append(esc(f.shortText()));
+        }
         if (where != null && !where.isEmpty()) {
             h.append(" <span style='color:#8A8F98'>").append(esc(where)).append("</span>");
         }

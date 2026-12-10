@@ -51,7 +51,7 @@ final class SettingsDialog extends JDialog {
      * @param sampleName its file name, or null
      */
     SettingsDialog(MainFrame frame, List<String> sample, String sampleName) {
-        super(frame, MainFrame.isMac() ? "Settings" : "Settings", ModalityType.APPLICATION_MODAL);
+        super(frame, UiKit.isMac() ? "Settings" : "Settings", ModalityType.APPLICATION_MODAL);
         this.frame = frame;
         formats = new LogFormatsPanel(sample, sampleName);
         tabs.addTab("General", general());

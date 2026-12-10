@@ -172,7 +172,7 @@ final class HelpSupport {
         for (int i = 0; i < bar.getMenuCount(); i++) {
             collect(bar.getMenu(i), bar.getMenu(i).getText(), rows);
         }
-        boolean mac = MainFrame.isMac();
+        boolean mac = UiKit.isMac();
         String menu = mac ? "⌘" : "Ctrl+";
         rows.add(new String[] {"Find bar", "Next / previous match", "Enter / Shift+Enter"});
         rows.add(new String[] {"Find bar", "Find All", menu + "Enter"});
@@ -205,7 +205,7 @@ final class HelpSupport {
     static String keyText(KeyStroke k) {
         int m = k.getModifiers();
         StringBuilder sb = new StringBuilder();
-        if (MainFrame.isMac()) {
+        if (UiKit.isMac()) {
             if ((m & InputEvent.CTRL_DOWN_MASK) != 0) {
                 sb.append('⌃');
             }

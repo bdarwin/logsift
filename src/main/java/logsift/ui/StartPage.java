@@ -82,7 +82,7 @@ final class StartPage extends JPanel {
         col.add(left(drop));
         col.add(Box.createVerticalStrut(18));
 
-        boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac"); // as MainFrame.isMac(), without the window
+        boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac"); // as UiKit.isMac(), without the window
         String m = mac ? "⌘" : "Ctrl+";
         String sm = mac ? "⇧⌘" : "Ctrl+Shift+";
         // the assistant first, across the width: asking is the quickest way in

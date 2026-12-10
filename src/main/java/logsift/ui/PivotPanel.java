@@ -76,6 +76,11 @@ import logsift.core.Pivot;
 final class PivotPanel extends JPanel {
 
     interface Host {
+        /** Where choices are remembered (Logsift's own, or an embedded viewer's context's). */
+        default java.util.prefs.Preferences prefs() {
+            return AppState.prefs();
+        }
+
         /** What the columns hold (on a background thread; waits for the file); null if cancelled. */
         Pivot.Fields fields(AtomicBoolean cancel);
 
@@ -171,11 +176,12 @@ final class PivotPanel extends JPanel {
     private String wanted = "";
     private boolean dirty = true;
     private final Timer later = new Timer(250, e -> start());
-    private String view = AppState.prefs().get("pivot.view", "both");
+    private String view;
 
     PivotPanel(Host host) {
         super(new BorderLayout());
         this.host = host;
+        view = host.prefs().get("pivot.view", "both");
         later.setRepeats(false);
         for (Area a : Area.values()) {
             areas.put(a, new DefaultListModel<>());
@@ -319,7 +325,7 @@ final class PivotPanel extends JPanel {
         chartType.addActionListener(e -> {
             PivotChart.Type t = (PivotChart.Type) chartType.getSelectedItem();
             chart.setType(t);
-            AppState.prefs().put("pivot.chart", t.name());
+            host.prefs().put("pivot.chart", t.name());
             updateChart();
         });
         chart.setType(chartTypeSaved());
@@ -366,9 +372,9 @@ final class PivotPanel extends JPanel {
         return p;
     }
 
-    private static PivotChart.Type chartTypeSaved() {
+    private PivotChart.Type chartTypeSaved() {
         try {
-            return PivotChart.Type.valueOf(AppState.prefs().get("pivot.chart", "COLUMN"));
+            return PivotChart.Type.valueOf(host.prefs().get("pivot.chart", "COLUMN"));
         } catch (IllegalArgumentException e) {
             return PivotChart.Type.COLUMN;
         }
@@ -377,7 +383,7 @@ final class PivotPanel extends JPanel {
     private void setView(String v) {
         view = v;
         try {
-            AppState.prefs().put("pivot.view", v);
+            host.prefs().put("pivot.view", v);
         } catch (RuntimeException e) {
             // remembered next time if it can be
         }
@@ -486,7 +492,7 @@ final class PivotPanel extends JPanel {
 
         fieldList.setCellRenderer(new FieldRenderer());
         fieldList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        fieldList.setDragEnabled(true);
+        fieldList.setDragEnabled(!java.awt.GraphicsEnvironment.isHeadless()); // no dragging without a display
         fieldList.setTransferHandler(new Dnd(null));
         fieldList.setDropMode(DropMode.ON);
         fieldList.setToolTipText("Tick a field, or drag it to an area below");
@@ -574,7 +580,7 @@ final class PivotPanel extends JPanel {
         p.add(head, BorderLayout.NORTH);
         JList<Item> list = new JList<>(areas.get(a));
         list.setCellRenderer(new ItemRenderer(a));
-        list.setDragEnabled(true);
+        list.setDragEnabled(!java.awt.GraphicsEnvironment.isHeadless());
         list.setDropMode(DropMode.INSERT);
         list.setTransferHandler(new Dnd(a));
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -1158,7 +1164,7 @@ final class PivotPanel extends JPanel {
                 logsift.core.Problems.unexpected(e);
                 error = e.getMessage();
             } catch (OutOfMemoryError e) {
-                error = "not enough memory for this pivot (" + MainFrame.memoryAdvice() + ")";
+                error = "not enough memory for this pivot (" + UiKit.memoryAdvice() + ")";
             }
             Pivot.Fields gotFields = f;
             Pivot.Result got = r;
@@ -1288,9 +1294,9 @@ final class PivotPanel extends JPanel {
         try {
             String k = "pivot." + Integer.toHexString(key.hashCode());
             if (b.length() == 0) {
-                AppState.prefs().remove(k);
+                host.prefs().remove(k);
             } else if (b.length() < 8000) {
-                AppState.prefs().put(k, b.toString());
+                host.prefs().put(k, b.toString());
             }
         } catch (RuntimeException e) {
             // not remembered
@@ -1307,7 +1313,7 @@ final class PivotPanel extends JPanel {
         List<Pivot.Value> vals = new ArrayList<>();
         Map<Integer, Set<String>> filters = new HashMap<>();
         String key = host.rememberKey();
-        String saved = key == null ? null : AppState.prefs().get("pivot." + Integer.toHexString(key.hashCode()), null);
+        String saved = key == null ? null : host.prefs().get("pivot." + Integer.toHexString(key.hashCode()), null);
         if (saved != null) {
             for (String line : saved.split("\n")) {
                 String[] p = line.split(":", -1);
@@ -1834,7 +1840,7 @@ final class PivotPanel extends JPanel {
         JPopupMenu m = new JPopupMenu();
         JMenuItem copy = new JMenuItem("Copy", Icons.of("copy"));
         copy.setAccelerator(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_C,
-                Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+                UiKit.menuMask()));
         copy.addActionListener(a -> copy(false));
         m.add(copy);
         JMenuItem copyAll = new JMenuItem("Copy the Whole Table");

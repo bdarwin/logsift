@@ -58,7 +58,7 @@ final class AssistantPanel extends JPanel {
         this.openLocations = openLocations;
         this.placed = placed;
         setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
-        JLabel intro = new JLabel("<html>The <b>assistant</b> (" + (MainFrame.isMac() ? "⌘I" : "Ctrl+I") + ") is "
+        JLabel intro = new JLabel("<html>The <b>assistant</b> (" + (UiKit.isMac() ? "⌘I" : "Ctrl+I") + ") is "
                 + "GitHub Copilot or Claude Code in Logsift's window: it reads the open logs, and your services' logs, "
                 + "with Logsift's tools, and only reads. Your own subscription pays for what it reads and writes, in "
                 + "tokens.</html>");
@@ -132,7 +132,7 @@ final class AssistantPanel extends JPanel {
         textSize.setMaximumSize(textSize.getPreferredSize());
         size.add(textSize);
         size.add(Box.createHorizontalStrut(6));
-        JLabel keys = new JLabel("points; " + (MainFrame.isMac() ? "⌘+ and ⌘-" : "Ctrl+= and Ctrl+-")
+        JLabel keys = new JLabel("points; " + (UiKit.isMac() ? "⌘+ and ⌘-" : "Ctrl+= and Ctrl+-")
                 + " in the assistant change it too");
         keys.setForeground(Theme.dimmedForeground());
         size.add(keys);

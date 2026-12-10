@@ -109,7 +109,7 @@ public final class LogsiftApp {
         Path capture = stdin ? StdinCapture.start(System.in, AppState.home().resolve("stdin")) : null;
 
         ErrorReporter.install();
-        if (MainFrame.isMac()) {
+        if (UiKit.isMac()) {
             System.setProperty("apple.laf.useScreenMenuBar", "true");
             System.setProperty("apple.awt.application.name", logsift.core.Channel.appName());
         }

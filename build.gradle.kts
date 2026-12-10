@@ -318,6 +318,23 @@ val testJvms by tasks.registering(JavaExec::class) {
     args = listOf(testDataDir, (project.findProperty("jmxPort") ?: "9010").toString())
 }
 
+// Logsift's log viewer in a program of its own (Swing's Metal look, its own folder for what it
+// remembers, the viewer's actions in its menus, Logsift's tools seeing the same logs):
+//   ./gradlew embedDemo                       (a sample log)
+//   ./gradlew embedDemo --args="/var/log/app.log"
+val embedDemo by tasks.registering(JavaExec::class) {
+    description = "Shows Logsift's log viewer embedded in a plain Swing window."
+    group = "application"
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "logsift.tools.EmbedDemo"
+    workingDir = layout.projectDirectory.asFile
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    // the demo keeps everything in build/embed-demo; these keep Logsift's own settings out of reach too
+    systemProperty("logsift.prefs", "/logsift-test/embed-demo")
+    systemProperty("logsift.home", layout.buildDirectory.dir("embed-demo/logsift-home").get().asFile.absolutePath)
+    systemProperty("logsift.updateUrl", "none")
+}
+
 // Stress test with very large logs (writes many GB; not part of the normal tests):
 //   ./gradlew stress -PstressGb=10 -PstressDir=/some/disk
 val stress by tasks.registering(JavaExec::class) {

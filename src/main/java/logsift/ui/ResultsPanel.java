@@ -48,9 +48,9 @@ final class ResultsPanel extends JPanel {
     private final List<FindGroup> groups = new ArrayList<>(); // in display order
     private final LogView view = new LogView();
     private final JTextField within = new JTextField(22);
-    private final JToggleButton matchCase = MainFrame.toggle("Aa", "Match case");
-    private final JToggleButton wholeWord = MainFrame.toggle("W", "Whole word");
-    private final JToggleButton regex = MainFrame.toggle(".*", "Regular expression");
+    private final JToggleButton matchCase = UiKit.toggle("Aa", "Match case");
+    private final JToggleButton wholeWord = UiKit.toggle("W", "Whole word");
+    private final JToggleButton regex = UiKit.toggle(".*", "Regular expression");
     private final JLabel target = new JLabel(" ");
     private final Runnable update;
     private int[] firstRow = new int[0];

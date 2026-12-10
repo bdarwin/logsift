@@ -92,8 +92,8 @@ final class FilterPanel extends JPanel {
     private final JTextField formulaField = new JTextField(22);
     private final JToggleButton autoFormula = new JToggleButton("Auto", true);
     private final JLabel resultLabel = new JLabel(" ");
-    private final JCheckBox keepEntries = new JCheckBox("Keep stack traces",
-            AppState.prefs().getBoolean("entries", true));
+    private final java.util.function.Supplier<java.util.prefs.Preferences> prefs;
+    private final JCheckBox keepEntries;
     /** Level chips: E W I D T, all on = no level filtering. */
     static final String[] LEVEL_CHIPS = {"E", "W", "I", "D", "T"};
     static final String[][] LEVEL_WORDS = logsift.core.Levels.WORDS;
@@ -104,8 +104,15 @@ final class FilterPanel extends JPanel {
     private boolean updating;
 
     FilterPanel(Listener listener) {
+        this(listener, AppState::prefs);
+    }
+
+    /** @param prefs where choices are remembered (Logsift's own, or an embedded viewer's context's) */
+    FilterPanel(Listener listener, java.util.function.Supplier<java.util.prefs.Preferences> prefs) {
         super(new BorderLayout());
         this.listener = listener;
+        this.prefs = prefs;
+        keepEntries = new JCheckBox("Keep stack traces", prefs.get().getBoolean("entries", true));
         formulaTimer = new Timer(TYPING_DELAY_MS, e -> listener.filtersChanged());
         formulaTimer.setRepeats(false);
 
@@ -137,7 +144,7 @@ final class FilterPanel extends JPanel {
         allLines.setSelected(true);
         allLines.setToolTipText("Show every line; lines filtered out are grayed");
         matchingOnly.setToolTipText("Show only the lines that pass the filters ("
-                + (MainFrame.isMac() ? "⇧⌘H" : "Ctrl+Shift+H") + ")");
+                + (UiKit.isMac() ? "⇧⌘H" : "Ctrl+Shift+H") + ")");
         allLines.addActionListener(e -> listener.matchingOnlyChanged(false));
         matchingOnly.addActionListener(e -> listener.matchingOnlyChanged(true));
         allLines.putClientProperty("JButton.buttonType", "roundRect");
@@ -198,8 +205,7 @@ final class FilterPanel extends JPanel {
 
         keepEntries.setToolTipText("No multi-line entries found in this file");
         keepEntries.addActionListener(e -> {
-            AppState.prefs()
-                    .putBoolean("entries", keepEntries.isSelected());
+            prefs.get().putBoolean("entries", keepEntries.isSelected());
             listener.filtersChanged();
         });
         context.setToolTipText("Also show this many lines before and after each match (grayed)");
@@ -555,9 +561,9 @@ final class FilterPanel extends JPanel {
         final JComboBox<String> in = new JComboBox<>();
         final JComboBox<ColumnFilter.Op> op = new JComboBox<>(ColumnFilter.Op.values());
         final JTextField field = new JTextField();
-        final JToggleButton matchCase = MainFrame.toggle("Aa", "Match case");
-        final JToggleButton wholeWord = MainFrame.toggle("W", "Whole word");
-        final JToggleButton regex = MainFrame.toggle(".*", "Regular expression");
+        final JToggleButton matchCase = UiKit.toggle("Aa", "Match case");
+        final JToggleButton wholeWord = UiKit.toggle("W", "Whole word");
+        final JToggleButton regex = UiKit.toggle(".*", "Regular expression");
         final JButton color = new JButton();
         final JLabel count = new JLabel("", SwingConstants.RIGHT);
         final Timer typing;

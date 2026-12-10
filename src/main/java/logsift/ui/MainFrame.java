@@ -3348,12 +3348,7 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
     // ---------------------------------------------------------------- menus & status bar
 
     static JToggleButton toggle(String text, String tip) {
-        JToggleButton b = new JToggleButton(text);
-        b.setToolTipText(tip);
-        b.setFocusable(false);
-        b.putClientProperty("JButton.buttonType", "toolBarButton");
-        b.setFont(b.getFont().deriveFont(Font.BOLD, b.getFont().getSize2D() - 1));
-        return b;
+        return UiKit.toggle(text, tip);
     }
 
     private JComponent buildStatusBar() {
@@ -4783,21 +4778,7 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         if (t == null) {
             return;
         }
-        FindBar fb = t.findBar();
-        boolean ok;
-        if (fb.isVisible() && fb.typedQuery() != null) {
-            ok = fb.next(forward);
-        } else if (t.currentFind() != null) {
-            ok = t.findNext(forward);
-        } else if (fb.typedQuery() != null) {
-            t.openFindBar(null); // the last search again
-            ok = true;
-        } else if (FindBar.lastSearch() != null) {
-            t.openFindBar(null); // the last search of any log (a selection still wins)
-            ok = fb.session() != null || fb.next(forward); // ... goes to its next match
-        } else {
-            ok = false;
-        }
+        boolean ok = t.findAgain(forward);
         if (!ok) {
             Toolkit.getDefaultToolkit().beep();
         }
@@ -4898,47 +4879,19 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
 
     private void goToLineDialog() {
         LogTab t = currentTab();
-        if (t == null) {
-            return;
-        }
-        String s = JOptionPane.showInputDialog(this,
-                String.format("Line number (1 – %,d):", t.document().lineCount()),
-                "Go to Line", JOptionPane.QUESTION_MESSAGE);
-        if (s == null) {
-            return;
-        }
-        try {
-            long line = Long.parseLong(s.trim().replace(",", "").replace("_", ""));
-            t.showLine(Math.min(Integer.MAX_VALUE - 1, Math.max(0, line - 1)));
-            t.mainView().focusView();
-        } catch (NumberFormatException ex) {
-            Toolkit.getDefaultToolkit().beep();
+        if (t != null) {
+            t.goToLineDialog(this);
         }
     }
 
     private void goToTimeDialog() {
         LogTab t = currentTab();
-        if (t == null || t.timeIndex() == null) {
+        if (t == null) {
             JOptionPane.showMessageDialog(this, "No timestamps found in this file.", "Go to Time",
                     JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        long ref = t.currentLineTime();
-        if (ref == logsift.core.TimeFormat.NONE) {
-            ref = t.timeIndex().samples().minTime();
-        }
-        String s = (String) JOptionPane.showInputDialog(this,
-                "Time (10:05, 10:05:30.250 or 2026-10-21 10:05):", "Go to Time",
-                JOptionPane.QUESTION_MESSAGE, null, null, TimelineBar.formatFull(ref).substring(11, 19));
-        if (s == null) {
-            return;
-        }
-        long time = TimelineBar.parseUserTime(s.trim(), ref);
-        if (time == logsift.core.TimeFormat.NONE) {
-            Toolkit.getDefaultToolkit().beep();
-            return;
-        }
-        t.goToTime(time);
+        t.goToTimeDialog(this);
     }
 
     /** Bigger or smaller: the assistant's text when you're in it, else the logs'. */
@@ -5005,47 +4958,8 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
 
     /** The formats to read a log with ({@code t}: that log, or null). */
     private void fillFormatMenu(JComponent menu, LogTab t) {
-        Runnable separator = () -> menu.add(new javax.swing.JPopupMenu.Separator());
-        menu.removeAll();
-        String choice = t == null ? null : t.formatChoice();
-        logsift.core.LogFormat now = t == null ? null : t.logFormat();
-        javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
-        java.util.function.BiConsumer<String, String> radio = (label, name) -> {
-            javax.swing.JRadioButtonMenuItem mi = new javax.swing.JRadioButtonMenuItem(label,
-                    java.util.Objects.equals(choice, name));
-            mi.setEnabled(t != null);
-            mi.addActionListener(e -> {
-                if (t != null) {
-                    t.setFormatChoice(name);
-                }
-            });
-            group.add(mi);
-            menu.add(mi);
-        };
-        radio.accept("Detect Automatically" + (choice == null && now != null ? " (" + now.name() + ")" : ""), null);
-        radio.accept(logsift.core.Formats.PLAIN, logsift.core.Formats.PLAIN);
-        List<logsift.core.CustomFormat> mine = AppState.customFormats();
-        if (!mine.isEmpty()) {
-            separator.run();
-            for (logsift.core.CustomFormat f : mine) {
-                radio.accept(f.name(), f.name());
-            }
-        }
-        separator.run();
-        for (logsift.core.LogFormat f : logsift.core.LogFormat.presets()) {
-            radio.accept(f.name(), f.name());
-        }
-        radio.accept("JSON lines", "JSON lines");
-        radio.accept("CSV (header row, columns by , ; tab or |)", logsift.core.LogFormat.CSV);
-        separator.run();
-        JMenuItem create = item("New Format from This Log…", null, e -> {
-            if (t != null) {
-                defineFormat(t);
-            }
-        });
-        create.setEnabled(t != null);
-        menu.add(create);
-        menu.add(item("Edit Log Formats…", null, e -> showSettings(SettingsDialog.FORMATS)));
+        LogTab.formatMenu(menu, t, AppState.customFormats(), t == null ? null : () -> defineFormat(t),
+                () -> showSettings(SettingsDialog.FORMATS));
     }
 
     float fontSize() {
@@ -5344,48 +5258,8 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         }
         LogDocument d = t.document();
         setTitle(d.path().getFileName() + " — " + logsift.core.Channel.appName());
-        StringBuilder sb = new StringBuilder();
-        long size = d.fileSize();
-        if (!t.path().equals(d.path())) {
-            try {
-                size = Files.size(t.path()); // the original, not the converted copy
-            } catch (IOException e) {
-                // keep the copy's size
-            }
-        }
-        sb.append(t.remoteLabel() != null ? "sftp " + t.remoteLabel()
-                        : t.origin() != null ? t.origin() : t.path().toString())
-          .append("   ").append(humanBytes(size))
-          .append("   ").append(String.format("%,d lines", d.lineCount()));
-        if (d.isIndexing()) {
-            sb.append("   indexing…");
-        } else if (t.indexMillis() >= 0) {
-            sb.append(String.format("   indexed in %,d ms", t.indexMillis()));
-        }
-        if (t.error() != null) {
-            sb.append("   ⚠ ").append(t.error());
-        }
-        if (t.document().pendingChange() != LogDocument.Change.NONE) {
-            sb.append(t.document().pendingChange() == LogDocument.Change.GREW
-                    ? "   • " + humanBytes(t.document().pendingBytes()) + " more on disk: Reload (F5) to see it"
-                    : "   • the file was replaced on disk: Reload (F5)");
-        }
-        if (t.remoteStatus() != null && !t.remoteStatus().equals("connected")) {
-            sb.append("   ⚡ ").append(t.remoteStatus());
-        }
-        status.setText(sb.toString());
-
-        long cur = t.currentLine();
-        String pos = cur >= 0 ? String.format("Ln %,d", cur + 1) : "";
-        long time = t.currentLineTime();
-        if (time != logsift.core.TimeFormat.NONE) {
-            pos += "   " + TimelineBar.formatFull(time);
-        }
-        if (t.isMatchingOnly()) {
-            pos = "MATCHING ONLY   " + pos;
-        }
-        String follow = t.mainView().isFollow() ? "   FOLLOW" : "";
-        statusRight.setText(pos + follow + "   " + t.encodingLabel() + "   " + memory());
+        status.setText(t.statusText());
+        statusRight.setText(t.positionText() + "   " + memory());
 
         SearchSession s = t.search();
         if (d.isIndexing() && d.fileSize() > 0) {
@@ -5401,7 +5275,7 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
 
     /** "Logsift may use 2.0 GB; close other tabs to free some" (after running out of memory). */
     static String memoryAdvice() {
-        return "Logsift may use " + humanBytes(Runtime.getRuntime().maxMemory()) + "; close other tabs to free some";
+        return UiKit.memoryAdvice();
     }
 
     private static String memory() {
@@ -5411,21 +5285,11 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
     }
 
     static String humanBytes(long b) {
-        if (b < 1024) {
-            return b + " B";
-        }
-        String[] u = {"KB", "MB", "GB", "TB"};
-        double v = b;
-        int i = -1;
-        while (v >= 1024 && i < u.length - 1) {
-            v /= 1024;
-            i++;
-        }
-        return String.format("%.2f %s", v, u[i]);
+        return UiKit.humanBytes(b);
     }
 
     static boolean isMac() {
-        return System.getProperty("os.name", "").toLowerCase().contains("mac");
+        return UiKit.isMac();
     }
 
     /** What to do with two files dropped on the window: "ask", "compare" or "tabs" (Settings). */

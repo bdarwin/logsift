@@ -534,7 +534,7 @@ final class RemoteDialog extends JDialog {
             RemoteBrowser.Entry e = entries.get(r);
             return switch (c) {
                 case 0 -> e;
-                case 1 -> e.dir() ? "" : MainFrame.humanBytes(e.size());
+                case 1 -> e.dir() ? "" : UiKit.humanBytes(e.size());
                 default -> e.modified() == 0 ? "" : WHEN.format(Instant.ofEpochMilli(e.modified()));
             };
         }

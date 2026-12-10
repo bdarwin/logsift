@@ -75,7 +75,7 @@ final class TreeDrawer extends JComponent {
     void setColumn(String title) {
         column = title == null ? "" : title;
         setToolTipText("Show the tree" + (column.isEmpty() ? "" : " of " + column) + ": hide or show lines by their value ("
-                + (MainFrame.isMac() ? "⇧⌘B" : "Ctrl+Shift+B") + ")");
+                + (UiKit.isMac() ? "⇧⌘B" : "Ctrl+Shift+B") + ")");
         repaint();
     }
 

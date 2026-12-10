@@ -153,7 +153,7 @@ final class QueryPanel extends JPanel {
         editor.setWrapStyleWord(true);
         editor.setTabSize(4);
         editor.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,
-                Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), "run");
+                UiKit.menuMask()), "run");
         editor.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK), "run");
         editor.getActionMap().put("run", new AbstractAction() {
             @Override
@@ -393,7 +393,7 @@ final class QueryPanel extends JPanel {
             } catch (java.sql.SQLException e) {
                 err = e.getMessage();
             } catch (OutOfMemoryError e) {
-                err = "Not enough memory for this (" + MainFrame.memoryAdvice() + ")";
+                err = "Not enough memory for this (" + UiKit.memoryAdvice() + ")";
             } catch (Exception e) {
                 logsift.core.Problems.unexpected(e);
                 err = String.valueOf(e.getMessage());

@@ -342,8 +342,8 @@ final class FileCompareTab extends JPanel {
                     for (CsvCompareTab.Side s : got) {
                         long size = java.nio.file.Files.size(s.read());
                         if (size > MAX_TEXT_BYTES) {
-                            throw new IOException(s.name() + " is " + MainFrame.humanBytes(size)
-                                    + ": text is compared up to " + MainFrame.humanBytes(MAX_TEXT_BYTES));
+                            throw new IOException(s.name() + " is " + UiKit.humanBytes(size)
+                                    + ": text is compared up to " + UiKit.humanBytes(MAX_TEXT_BYTES));
                         }
                         docs.add(TextCompareTab.Doc.read(s));
                     }
@@ -402,7 +402,7 @@ final class FileCompareTab extends JPanel {
             long b = java.nio.file.Files.size(sides.get(1).read());
             boolean same = a == b && java.nio.file.Files.mismatch(sides.get(0).read(), sides.get(1).read()) < 0;
             return same ? "The files are the same (binary files, byte for byte)"
-                    : "Binary files: they differ (" + MainFrame.humanBytes(a) + " and " + MainFrame.humanBytes(b)
+                    : "Binary files: they differ (" + UiKit.humanBytes(a) + " and " + UiKit.humanBytes(b)
                             + "); only text is compared line by line";
         } catch (IOException e) {
             return "Binary files aren't compared";

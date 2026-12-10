@@ -193,7 +193,7 @@ final class ProfilePanel extends JPanel {
                 logsift.core.Problems.unexpected(e); // a bug, if not a read or connection failure
                 error = e.getMessage();
             } catch (OutOfMemoryError e) {
-                error = "not enough memory for this table (" + MainFrame.memoryAdvice() + ")";
+                error = "not enough memory for this table (" + UiKit.memoryAdvice() + ")";
             }
             ColumnProfile.Result done = r;
             String failed = error;

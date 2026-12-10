@@ -112,7 +112,7 @@ final class LogBar extends JPanel {
                 BorderFactory.createEmptyBorder(2, 6, 2, 6)));
 
         JButton find = flat(new JButton("Find", Icons.find()));
-        find.setToolTipText("Find in this log (" + (MainFrame.isMac() ? "⌘F" : "Ctrl+F") + ")");
+        find.setToolTipText("Find in this log (" + (UiKit.isMac() ? "⌘F" : "Ctrl+F") + ")");
         find.addActionListener(e -> tab.openFindBar(null));
         JButton filters = flat(new JButton("Filters", Icons.of("filter")));
         filters.setToolTipText("Add or change filters: show, hide or color lines (the Filters tab below)");
@@ -172,11 +172,11 @@ final class LogBar extends JPanel {
             m.show(format, 0, format.getHeight());
         });
 
-        view(wrap, "Wrap long lines (" + (MainFrame.isMac() ? "⌥Z" : "Alt+Z") + ")", "wrap", tab::setWrap);
+        view(wrap, "Wrap long lines (" + (UiKit.isMac() ? "⌥Z" : "Alt+Z") + ")", "wrap", tab::setWrap);
         view(columns, "Show lines as columns: time, level, thread, logger, message ("
-                + (MainFrame.isMac() ? "⇧⌘K" : "Ctrl+Shift+K") + ")", "columns", tab::setColumnsVisible);
+                + (UiKit.isMac() ? "⇧⌘K" : "Ctrl+Shift+K") + ")", "columns", tab::setColumnsVisible);
         view(tree, "Tree of loggers (threads, components…) on the left: hide or show their lines ("
-                + (MainFrame.isMac() ? "⇧⌘B" : "Ctrl+Shift+B") + ")", "valuesTree", tab::setValuesTreeVisible);
+                + (UiKit.isMac() ? "⇧⌘B" : "Ctrl+Shift+B") + ")", "valuesTree", tab::setValuesTreeVisible);
         view(timeline, TIMELINE_TIP, "timeline",
                 tab::setTimelineVisible);
 
@@ -219,8 +219,8 @@ final class LogBar extends JPanel {
         });
     }
 
-    private static void remember(String pref, boolean on) {
-        AppState.prefs().putBoolean(pref, on);
+    private void remember(String pref, boolean on) {
+        tab.context().prefs().putBoolean(pref, on);
     }
 
     private final JComponent formatSeparator = separator();
@@ -239,7 +239,7 @@ final class LogBar extends JPanel {
         boolean table = tab.mainView().table();
         wrap.setEnabled(!table);
         wrap.setToolTipText(table ? "A table scrolls sideways: it doesn't wrap"
-                : "Wrap long lines (" + (MainFrame.isMac() ? "⌥Z" : "Alt+Z") + ")");
+                : "Wrap long lines (" + (UiKit.isMac() ? "⌥Z" : "Alt+Z") + ")");
         columns.setSelected(tab.isColumnsWanted());
         tree.setSelected(tab.isTreeWanted());
         tree.setEnabled(tab.hasTree());
@@ -253,7 +253,7 @@ final class LogBar extends JPanel {
 
     /** Shows the format the log's lines are read with ("Format: CSV ▾"). */
     void updateFormat() {
-        compare.setVisible(tab.isCsv());
+        compare.setVisible(tab.isCsv() && tab.offers(LogTab.Feature.COMPARE_CSV));
         String name = tab.formatName();
         boolean show = !name.isEmpty();
         format.setVisible(show);
@@ -460,7 +460,7 @@ final class LogBar extends JPanel {
             reload.setForeground(Theme.pick(new Color(0x5C4300), new Color(0xFFE7A3)));
             reload.setFont(UIManager.getFont("Button.font").deriveFont(Font.BOLD));
             reload.setText(c == LogDocument.Change.GREW
-                    ? "Reload (+" + MainFrame.humanBytes(doc.pendingBytes()) + ")" : "Reload (file replaced)");
+                    ? "Reload (+" + UiKit.humanBytes(doc.pendingBytes()) + ")" : "Reload (file replaced)");
         } else if (was || !reload.getText().equals("Reload")) {
             reload.setForeground(null);
             reload.setFont(UIManager.getFont("Button.font"));

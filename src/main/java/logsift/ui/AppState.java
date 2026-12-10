@@ -1,15 +1,8 @@
 package logsift.ui;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
 import java.util.prefs.Preferences;
@@ -19,51 +12,43 @@ import java.util.prefs.Preferences;
  * recent files, last session) and per-file state under {@code ~/.logsift} (filters,
  * position, bookmarks). Tests point both elsewhere with the system properties
  * {@code logsift.prefs} and {@code logsift.home}, so they never touch the user's own.
+ *
+ * <p>What a log viewer remembers goes through its {@link LogsiftContext}; this is the Logsift
+ * application's view of {@link LogsiftContext#standard()}, plus what only the application keeps
+ * (recent files, the last session, log location projects).
  */
 final class AppState {
     private AppState() {}
 
     private static final int MAX_RECENT = 15;
 
+    /** Logsift's own context: AppState is the application's view of it. */
+    private static LogsiftContext standard() {
+        return LogsiftContext.standard();
+    }
+
     static Preferences prefs() {
-        return Preferences.userRoot().node(System.getProperty("logsift.prefs", "/logsift/ui"));
+        return standard().prefs();
     }
 
     static {
         // a table's header and ignored rows, as chosen in its tab: everything that reads it uses them
-        logsift.core.CsvLayout.setStore(AppState::csvLayout);
-    }
-
-    private static String csvLayoutKey(Path file) {
-        return "csvLayout." + Integer.toHexString(file.toAbsolutePath().normalize().toString().hashCode());
+        LogsiftContext.useStandard();
     }
 
     /** The header and ignored rows chosen for a table, or none. */
     static logsift.core.CsvLayout csvLayout(Path file) {
-        try {
-            return logsift.core.CsvLayout.decode(prefs().get(csvLayoutKey(file), ""));
-        } catch (RuntimeException e) {
-            return logsift.core.CsvLayout.NONE;
-        }
+        return standard().csvLayout(file);
     }
 
     /** Keeps the header and ignored rows chosen for a table (none: forgets them). */
     static void setCsvLayout(Path file, logsift.core.CsvLayout layout) {
-        try {
-            if (layout == null || !layout.isSet()) {
-                prefs().remove(csvLayoutKey(file));
-            } else {
-                prefs().put(csvLayoutKey(file), layout.encode());
-            }
-        } catch (RuntimeException e) {
-            // kept next time if it can be
-        }
+        standard().setCsvLayout(file, layout);
     }
 
     /** The folder for Logsift's files ({@code ~/.logsift}). */
     static Path home() {
-        String h = System.getProperty("logsift.home");
-        return h != null ? Path.of(h) : Path.of(System.getProperty("user.home"), ".logsift");
+        return standard().home();
     }
 
     /** A short stable name for a file path (for per-file storage). */
@@ -72,8 +57,6 @@ final class AppState {
     }
 
     // ---------------------------------------------------------------- log formats
-
-    private static volatile List<logsift.core.CustomFormat> formats;
 
     /** Where the user's log formats are saved (a file that can be copied to another computer). */
     /** Projects' log location files the person has used (.logsift/logs.json), newest first. */
@@ -111,22 +94,16 @@ final class AppState {
     }
 
     static Path formatsFile() {
-        return home().resolve("formats.properties");
+        return standard().formatsFile();
     }
 
     /** The user's own log formats. */
     static List<logsift.core.CustomFormat> customFormats() {
-        List<logsift.core.CustomFormat> f = formats;
-        if (f == null) {
-            f = List.copyOf(logsift.core.CustomFormat.load(formatsFile()));
-            formats = f;
-        }
-        return f;
+        return standard().customFormats();
     }
 
     static void saveCustomFormats(List<logsift.core.CustomFormat> list) throws IOException {
-        formats = List.copyOf(list);
-        logsift.core.CustomFormat.save(formatsFile(), list);
+        standard().saveCustomFormats(list);
     }
 
     // ---------------------------------------------------------------- recent files
@@ -185,34 +162,12 @@ final class AppState {
 
     // ---------------------------------------------------------------- per-file state
 
-    private static Path stateFile(Path file) {
-        return home().resolve("files").resolve(key(file) + ".properties");
-    }
-
     /** What was remembered about a file (filters, position...), or null. */
     static Properties loadFileState(Path file) {
-        Path p = stateFile(file);
-        if (!Files.exists(p)) {
-            return null;
-        }
-        Properties props = new Properties();
-        try (Reader r = Files.newBufferedReader(p, StandardCharsets.UTF_8)) {
-            props.load(r);
-            return props;
-        } catch (IOException e) {
-            return null;
-        }
+        return standard().loadFileState(file);
     }
 
     static void saveFileState(Path file, Properties props) {
-        Path p = stateFile(file);
-        try {
-            Files.createDirectories(p.getParent());
-            try (Writer w = Files.newBufferedWriter(p, StandardCharsets.UTF_8)) {
-                props.store(w, "Logsift: " + file.toAbsolutePath());
-            }
-        } catch (IOException e) {
-            // not fatal: the file just won't be remembered
-        }
+        standard().saveFileState(file, props);
     }
 }

@@ -58,9 +58,9 @@ final class FolderSearchTab extends JPanel {
     private final JCheckBox subfolders = new JCheckBox("Subfolders", PREFS.getBoolean("fs.sub", true));
     private final JCheckBox archives = new JCheckBox("Inside .gz / .zip", PREFS.getBoolean("fs.zip", true));
     private final JTextField find = new JTextField(28);
-    private final JToggleButton matchCase = MainFrame.toggle("Aa", "Match case");
-    private final JToggleButton wholeWord = MainFrame.toggle("W", "Whole word");
-    private final JToggleButton regex = MainFrame.toggle(".*", "Regular expression");
+    private final JToggleButton matchCase = UiKit.toggle("Aa", "Match case");
+    private final JToggleButton wholeWord = UiKit.toggle("W", "Whole word");
+    private final JToggleButton regex = UiKit.toggle(".*", "Regular expression");
     private final JButton searchButton = new JButton("Search");
     private final JButton stopButton = new JButton("Stop");
     private final JLabel status = new JLabel(" ");
@@ -261,7 +261,7 @@ final class FolderSearchTab extends JPanel {
 
     /** Asks for a folder (null: cancelled). */
     static Path chooseFolder(java.awt.Component parent, String start) {
-        if (MainFrame.isMac()) {
+        if (UiKit.isMac()) {
             System.setProperty("apple.awt.fileDialogForDirectories", "true");
             FileDialog fd = new FileDialog(parent instanceof Frame f ? f
                     : (Frame) SwingUtilities.getWindowAncestor(parent), "Choose Folder", FileDialog.LOAD);
@@ -459,14 +459,14 @@ final class FolderSearchTab extends JPanel {
         StringBuilder sb = new StringBuilder();
         if (s.isRunning()) {
             sb.append(String.format("Searching… %,d of %,d files, %s · ", s.filesDone(),
-                    s.filesFound(), MainFrame.humanBytes(s.bytesDone())));
+                    s.filesFound(), UiKit.humanBytes(s.bytesDone())));
             sb.append(counts);
         } else {
             sb.append(counts);
             if (s.isCancelled()) {
                 sb.append(" (stopped)");
             } else if (finishedMillis >= 0) {
-                sb.append(String.format(" · %s in %,d ms", MainFrame.humanBytes(s.bytesDone()),
+                sb.append(String.format(" · %s in %,d ms", UiKit.humanBytes(s.bytesDone()),
                         finishedMillis));
             }
         }

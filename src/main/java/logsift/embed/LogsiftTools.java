@@ -39,7 +39,12 @@ import logsift.agent.mcp.McpServer;
  * }
  * }</pre>
  *
- * Give your model {@link #guide()} as instructions: it says which tool to use for what, with
+ * <p>A program that also shows logs with Logsift's viewer ({@code logsift.ui.LogViewer}) hands
+ * them to the tools with {@code viewer.shareWith(tools)}: {@code list_open} then lists them, and
+ * the tools work on what the person sees. Give both the same home folder ({@link Builder#home}
+ * and the viewers' {@code LogsiftContext}) so bookmarks the tools set show in the viewers.
+ *
+ * <p>Give your model {@link #guide()} as instructions: it says which tool to use for what, with
  * examples. One instance keeps open logs (handles like {@code log:1}) and heap dumps (read once for
  * all the heap tools, their objects named {@code obj:123}) between calls; it is safe to call from
  * several threads at once. A first look at a big log or heap dump answers "Still …" (outcome
@@ -296,6 +301,25 @@ public final class LogsiftTools implements AutoCloseable {
         @SuppressWarnings("unchecked")
         Map<String, Object> args = (Map<String, Object>) m;
         return call(tool, args);
+    }
+
+    /**
+     * Lets the tools work on a log your program has open, as it is shown: {@code list_open} lists
+     * it and the tools read this document (nothing is read twice, and line numbers are the ones
+     * on screen), also outside the folders given to {@link Builder#root}. A {@code
+     * logsift.ui.LogViewer} does this with {@code viewer.shareWith(tools)}. Sharing the same
+     * document again gives the same handle.
+     *
+     * @param shownAs the path the log goes by (the file opened)
+     * @return its handle for the tools ({@code log:1})
+     */
+    public String share(Path shownAs, logsift.core.LogDocument doc) {
+        return workspace.adopt(shownAs, doc);
+    }
+
+    /** The log is closed: the tools forget it (they don't close the document; its owner does). */
+    public void unshare(logsift.core.LogDocument doc) {
+        workspace.forget(doc);
     }
 
     /** Instructions for the host's model: which tool for what, with examples and rules. */

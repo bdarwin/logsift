@@ -179,7 +179,7 @@ final class ArchiveTab extends JPanel {
         find.putClientProperty("JTextField.showClearButton", true);
         find.putClientProperty("JTextField.leadingIcon", Icons.find());
         find.setToolTipText("Search every file in this " + (folder ? "folder and its subfolders" : "zip")
-                + ", also in zips and .gz files inside it (" + (MainFrame.isMac() ? "⌘F" : "Ctrl+F") + ")");
+                + ", also in zips and .gz files inside it (" + (UiKit.isMac() ? "⌘F" : "Ctrl+F") + ")");
         find.addActionListener(e -> host.searchArchive(zip, find.getText()));
         JButton search = new JButton("Search");
         search.setToolTipText(find.getToolTipText());
@@ -260,7 +260,7 @@ final class ArchiveTab extends JPanel {
         long size = list.stream().filter(e -> (folder || !Archives.isZip(e.fileName())) && e.size() > 0)
                 .mapToLong(Archives.Entry::size).sum();
         summary.setText(String.format("%,d file%s, %s%s%s", files, files == 1 ? "" : "s",
-                MainFrame.humanBytes(size), folder ? "" : " unpacked",
+                UiKit.humanBytes(size), folder ? "" : " unpacked",
                 capped ? " · only the first " + String.format("%,d", files) + " (a big folder)" : ""));
         rebuild();
         if (tree.getRowCount() > 0) {
@@ -468,7 +468,7 @@ final class ArchiveTab extends JPanel {
             Object o = ((DefaultMutableTreeNode) value).getUserObject();
             if (o instanceof Item it) {
                 String size = it.entry() != null && it.entry().size() >= 0
-                        ? "   " + MainFrame.humanBytes(it.entry().size()) : "";
+                        ? "   " + UiKit.humanBytes(it.entry().size()) : "";
                 String gray = sel ? "" : " style='color:gray'";
                 setText("<html>" + esc(it.name()) + (size.isEmpty() ? "" : "<span" + gray + ">" + size + "</span>")
                         + "</html>");

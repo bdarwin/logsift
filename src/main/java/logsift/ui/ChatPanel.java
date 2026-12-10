@@ -443,7 +443,7 @@ final class ChatPanel extends JPanel {
         buttons.add(toolButton("clipboard-list", "Audit: every question, what it took and what looks wrong",
                 e -> openAudit()));
         buttons.add(toolButton("settings", "Settings → Assistant: where it opens, and what it's told", e -> host.openSettings()));
-        buttons.add(toolButton("x", "Close (" + (MainFrame.isMac() ? "⌘I" : "Ctrl+I") + ")", e -> host.closeChat()));
+        buttons.add(toolButton("x", "Close (" + (UiKit.isMac() ? "⌘I" : "Ctrl+I") + ")", e -> host.closeChat()));
         placed();
         JPanel top = new JPanel(new BorderLayout());
         top.setOpaque(false);

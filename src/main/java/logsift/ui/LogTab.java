@@ -34,11 +34,44 @@ import logsift.core.SearchSession;
  * <p>The log view shows either every line (lines the filters remove are grayed) or only the
  * lines that pass the filters. Switching keeps the current line in place.
  */
-final class LogTab extends JPanel implements FilterPanel.Listener {
+final class LogTab extends LogViewer implements FilterPanel.Listener {
+
+    /** What a tab offers only when its owner can do it (a program embedding the viewer may not). */
+    enum Feature {
+        /** Ask the assistant about lines. */
+        ASSISTANT,
+        /** Open a stack frame's source file. */
+        OPEN_SOURCE,
+        /** Open the heap dump a log mentions. */
+        HEAP_DUMP,
+        /** Analyze the thread dumps in a log. */
+        THREAD_DUMPS,
+        /** Show a thread in a thread dump of the log's JVM. */
+        SHOW_THREAD,
+        /** Analyze a GC log. */
+        GC,
+        /** Explain a Java crash report. */
+        CRASH,
+        /** Define a log format (Settings → Log Formats). */
+        DEFINE_FORMAT,
+        /** Logsift's settings (Metrics, Log Formats). */
+        SETTINGS,
+        /** Search in Folder. */
+        SEARCH_IN_FOLDER,
+        /** Compare a CSV file with another one. */
+        COMPARE_CSV,
+        /** Open another log at a line (following a request into it). */
+        OPEN_AT
+    }
 
     /** Notifies the frame about status changes (for the status bar and toolbar). */
     interface Host {
         void tabStatusChanged(LogTab tab);
+
+        /** Whether the owner does this (Logsift's window does everything). */
+        default boolean offers(Feature f) {
+            return true;
+        }
 
         /** New lines matched a filter with an alert: tell the user. */
         default void alert(LogTab tab, String message, long line) {}
@@ -104,7 +137,9 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     private final LogView main = new LogView();
     /** Every Find All, as foldable groups in one window. */
     private ResultsPanel results;
-    private final FilterPanel filterPanel = new FilterPanel(this);
+    private final FilterPanel filterPanel;
+    /** Where this tab keeps what it remembers (Logsift's own, or an embedded viewer's). */
+    private final LogsiftContext ctx;
     private FindBar findBar;
     private LogBar logBar;
     private final JTabbedPane bottom = new JTabbedPane();
@@ -182,8 +217,16 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
 
     /** A tab for a document opened already (opening can be slow on network drives). */
     LogTab(LogDocument doc, Path path, String encodingLabel, Host host) {
-        super(new BorderLayout());
+        this(doc, path, encodingLabel, host, LogsiftContext.standard());
+    }
+
+    /** A tab that keeps what it remembers in {@code ctx}. */
+    LogTab(LogDocument doc, Path path, String encodingLabel, Host host, LogsiftContext ctx) {
+        this.ctx = ctx;
+        this.filterPanel = new FilterPanel(this, ctx::prefs);
+        this.treeWanted = ctx.prefs().getBoolean("valuesTree", true);
         this.host = host;
+        defineFormatButton.setVisible(host.offers(Feature.DEFINE_FORMAT));
         this.path = path.toAbsolutePath().normalize();
         this.encodingLabel = encodingLabel != null ? encodingLabel
                 : logsift.core.Encoding.label(doc.charset());
@@ -337,12 +380,13 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
                     logBar.setFollow(follow);
                 }
                 applyAutoReload(); // following the end means loading changes as they come
-                host.tabStatusChanged(LogTab.this);
+                statusChanged();
             }
 
             @Override
             public void selectionChanged(LogView view, int row) {
-                host.tabStatusChanged(LogTab.this);
+                statusChanged();
+                fireSelection(currentLine() + 1);
             }
 
             @Override
@@ -361,7 +405,9 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         profile = new ProfilePanel(profileHost());
         pivot = new PivotPanel(pivotHost());
         query = new QueryPanel(queryHost());
-        bookmarks = new Bookmarks(this.path, doc::fileSize);
+        bookmarks = new Bookmarks(this.path, doc::fileSize, ctx::home);
+        ctx.opened(this.path);
+        ctx.opened(doc.path());
         bookmarkGeneration = doc.generation();
         bookmarksPanel = new BookmarksPanel(bookmarks, this::timeText, doc::line, this::showLine);
         bookmarks.addListener(() -> {
@@ -513,11 +559,11 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             public void staleChanged(LogDocument d) {
                 SwingUtilities.invokeLater(() -> {
                     updateReloadButton();
-                    host.tabStatusChanged(LogTab.this);
+                    statusChanged();
                 });
             }
         });
-        doc.startFollowing(AppState.prefs().getInt("pollMs", 500));
+        doc.startFollowing(ctx.prefs().getInt("pollMs", 500));
         updateFilterStatus();
         // A small file may be fully indexed before the listener above was added, so look at it
         // once now too (detects entries and timestamps).
@@ -541,7 +587,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         // reading the sample can be slow on a network drive: do it off the UI thread
         detectingGeneration = gen;
         DETECT.execute(() -> {
-            logsift.core.Formats.Detected d = logsift.core.LogAnalysis.detect(doc, n, AppState.customFormats(),
+            logsift.core.Formats.Detected d = logsift.core.LogAnalysis.detect(doc, n, ctx.customFormats(),
                     path.getFileName() == null ? "" : path.getFileName().toString(), formatChoice);
             SwingUtilities.invokeLater(() -> applyDetected(gen, d.entries(), d.columns(), d.times()));
             scanRows(logsift.core.CsvRows.of(doc, d.columns()));
@@ -712,7 +758,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         syncLogBar(); // Tree and Timeline need a format with such columns and times
         tryPendingLine();
         updateFilterStatus();
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     /** Whether the file is read as CSV (or TSV) columns. */
@@ -765,13 +811,15 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** Wraps long lines in this log (and in its results below). */
-    void setWrap(boolean on) {
+    @Override
+    public void setWrap(boolean on) {
         main.setWrap(on);
         results.view().setWrap(on);
         syncLogBar();
     }
 
-    boolean isWrap() {
+    @Override
+    public boolean isWrap() {
         return main.isWrap();
     }
 
@@ -993,7 +1041,8 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** Bookmarks or un-bookmarks the current line. */
-    void toggleBookmark() {
+    @Override
+    public void toggleBookmark() {
         long line = currentLine();
         if (line >= 0) {
             bookmarks.toggle(line);
@@ -1001,7 +1050,8 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** Goes to the next (or previous) bookmark, wrapping. Returns false if there are none. */
-    boolean nextBookmark(boolean forward) {
+    @Override
+    public boolean nextBookmark(boolean forward) {
         long line = bookmarks.next(Math.max(-1, currentLine()), forward);
         if (line < 0) {
             return false;
@@ -1040,7 +1090,8 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** Jumps to the next (or previous) error line, wrapping around. Returns false if none. */
-    boolean nextError(boolean forward) {
+    @Override
+    public boolean nextError(boolean forward) {
         long cur = currentLine();
         long line;
         if (forward) {
@@ -1079,7 +1130,19 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** The file the user opened (for a UTF-16 log, not the UTF-8 copy that is read). */
-    Path path() {
+    /** Where this tab keeps what it remembers. */
+    @Override
+    public LogsiftContext context() {
+        return ctx;
+    }
+
+    /** Whether the owner does this. */
+    boolean offers(Feature f) {
+        return host.offers(f);
+    }
+
+    @Override
+    public Path path() {
         return path;
     }
 
@@ -1136,7 +1199,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     /** Where a downloaded copy came from (its web address), or null. Such a tab isn't remembered. */
     void setOrigin(String label) {
         this.origin = label;
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     String origin() {
@@ -1196,7 +1259,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
 
     void setRemoteStatus(String status) {
         this.remoteStatus = status;
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     String remoteStatus() {
@@ -1225,7 +1288,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         main.rowsChanged();
         tryPendingLine();
         results.view().rowsChanged();
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     // ---------------------------------------------------------------- lines and rows
@@ -1246,7 +1309,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         }
         long row = matchingOnly ? filterResult.rowAtOrAfter(line) : line;
         main.revealRange((int) Math.min(row, Integer.MAX_VALUE - 1), start, end);
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     /** Shows a file line; if the filters hide it, switches to showing all lines first. */
@@ -1255,7 +1318,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             setMatchingOnly(false);
         }
         goNear(line);
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     /**
@@ -1269,7 +1332,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         long a = matchingOnly ? filterResult.rowAtOrAfter(from) : from;
         long b = matchingOnly ? Math.max(a, filterResult.rowAtOrAfter(to + 1) - 1) : to;
         main.selectRows((int) Math.min(a, Integer.MAX_VALUE - 1), (int) Math.min(b, Integer.MAX_VALUE - 1));
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     /** The file lines chosen (0-based, first and last) when something is selected, or null. */
@@ -1344,7 +1407,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
      */
     void showNearest(long line) {
         goNear(Math.max(0, Math.min(line, Math.max(0, doc.lineCount() - 1))));
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     /** The same, for the first line logged at {@code t} or after. */
@@ -1365,12 +1428,14 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         return engine;
     }
 
-    boolean isMatchingOnly() {
+    @Override
+    public boolean isMatchingOnly() {
         return matchingOnly;
     }
 
     /** Shows only lines passing the filters, or all lines. Keeps the current line in view. */
-    void setMatchingOnly(boolean on) {
+    @Override
+    public void setMatchingOnly(boolean on) {
         filterPanel.setMatchingOnly(on);
         if (logBar != null) {
             logBar.update();
@@ -1389,7 +1454,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         } else if (line >= 0) {
             goNear(line);
         }
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     // ---------------------------------------------------------------- filters
@@ -1578,7 +1643,8 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** Loads what changed in the file on disk. */
-    void reload() {
+    @Override
+    public void reload() {
         doc.reload();
     }
 
@@ -1839,6 +1905,11 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             @Override
             public void openHeapDump(long line) {
                 host.openHeapDumpOf(LogTab.this, line);
+            }
+
+            @Override
+            public boolean opensHeapDumps() {
+                return host.offers(Feature.HEAP_DUMP);
             }
 
             @Override
@@ -2313,6 +2384,11 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
 
     private PivotPanel.Host pivotHost() {
         return new PivotPanel.Host() {
+            @Override
+            public java.util.prefs.Preferences prefs() {
+                return ctx.prefs();
+            }
+
             /** Waits for the file to be indexed and its format known; false if cancelled. */
             private boolean ready(AtomicBoolean cancel) {
                 while (doc.isIndexing() || detectedGeneration != doc.generation()) {
@@ -2520,6 +2596,11 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             }
 
             @Override
+            public boolean hasSettings() {
+                return host.offers(Feature.SETTINGS);
+            }
+
+            @Override
             public logsift.core.Metrics analyze(AtomicBoolean cancel, java.util.function.Consumer<String> step) {
                 while (doc.isIndexing() || detectedGeneration != doc.generation()) {
                     if (cancel.get() || closed) {
@@ -2617,6 +2698,11 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             @Override
             public void openSource(logsift.core.Exceptions.Frame frame) {
                 host.openSource(LogTab.this, frame);
+            }
+
+            @Override
+            public boolean opensSource() {
+                return host.offers(Feature.OPEN_SOURCE);
             }
 
             @Override
@@ -2767,6 +2853,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
                 String msg = String.format("%,d new line%s matching “%s”: %s", a[3], a[3] == 1 ? "" : "s",
                         d.text, text == null ? "" : text.strip());
                 host.alert(this, msg, a[4]);
+                fireAlert(msg, a[4] + 1);
                 a[2] = now;
                 a[3] = 0;
             }
@@ -2805,7 +2892,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         updateFilterStatus();
         main.overviewChanged();
         profileFiltersChanged();
-        host.tabStatusChanged(this);
+        statusChanged();
     }
 
     // ---------------------------------------------------------------- which tabs follow the filters
@@ -3014,7 +3101,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
 
     /** Keeps the table's header and ignored rows for the file, and reads it again with them. */
     void setCsvLayout(logsift.core.CsvLayout layout) {
-        AppState.setCsvLayout(path, layout);
+        ctx.setCsvLayout(path, layout);
         redetect();
     }
 
@@ -3022,7 +3109,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         menu.addSeparator();
         if (view == main) {
             long cur = currentLine();
-            if (cur >= 0) {
+            if (cur >= 0 && host.offers(Feature.ASSISTANT)) {
                 long[] chosen = chosenLines();
                 boolean many = chosen != null && chosen[1] > chosen[0];
                 JMenuItem ask = new JMenuItem(many ? "Ask the Assistant About These Lines" : "Ask the Assistant About This Line",
@@ -3043,7 +3130,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             menu.add(bm);
             tableRowItems(menu, cur);
             logsift.core.Exceptions.Frame frame = cur < 0 ? null : logsift.core.Exceptions.frameOf(doc.line(cur));
-            if (frame != null && frame.file() != null) {
+            if (frame != null && frame.file() != null && host.offers(Feature.OPEN_SOURCE)) {
                 JMenuItem src = new JMenuItem("Open " + frame.shortText() + " in Editor", Icons.of("code"));
                 src.setToolTipText("The source file at this line, from your source folders (Settings → Source Code)");
                 src.addActionListener(e -> host.openSource(this, frame));
@@ -3065,7 +3152,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
                 f.addActionListener(e -> followRequest("", sel.strip()));
                 menu.add(f);
             }
-            if (cur >= 0 && logsift.core.HeapDumpMentions.isAbout(doc.line(cur))) {
+            if (cur >= 0 && host.offers(Feature.HEAP_DUMP) && logsift.core.HeapDumpMentions.isAbout(doc.line(cur))) {
                 JMenuItem hd = new JMenuItem("Open the Heap Dump", Icons.of("memory-stick"));
                 hd.setToolTipText("The heap dump the JVM wrote when it ran out of memory: what filled it");
                 hd.addActionListener(e -> host.openHeapDumpOf(this, cur));
@@ -3074,10 +3161,12 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             String thread = threadOf(cur);
             if (thread != null) {
                 String shown = thread.length() > 40 ? thread.substring(0, 40) + "…" : thread;
-                JMenuItem th = new JMenuItem("Show Thread “" + shown + "” in Threads", Icons.of("cpu"));
-                th.setToolTipText("Its stack in a thread dump of the JVM that writes this log");
-                th.addActionListener(e -> host.showThread(this, thread));
-                menu.add(th);
+                if (host.offers(Feature.SHOW_THREAD)) {
+                    JMenuItem th = new JMenuItem("Show Thread “" + shown + "” in Threads", Icons.of("cpu"));
+                    th.setToolTipText("Its stack in a thread dump of the JVM that writes this log");
+                    th.addActionListener(e -> host.showThread(this, thread));
+                    menu.add(th);
+                }
                 JMenuItem lines = new JMenuItem("Show Only Lines of Thread “" + shown + "”");
                 lines.addActionListener(e -> showThreadLines(thread));
                 menu.add(lines);
@@ -3387,7 +3476,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     /** The hidden tree, as a strip at the left edge that brings it back. */
     private final TreeDrawer treeDrawer;
     private final JSplitPane side;
-    private boolean treeWanted = AppState.prefs().getBoolean("valuesTree", true);
+    private boolean treeWanted;
     private int sideDivider = -1;
 
     /** Shows the tree of loggers (threads, components...) when the log has such a column. */
@@ -3631,7 +3720,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
                     for (int j = 0; j < c; j++) {
                         if (buf[j] != null && logsift.jvm.DumpParser.startsDump(buf[j])) {
                             SwingUtilities.invokeLater(() -> {
-                                if (!dumpsDismissed) {
+                                if (!dumpsDismissed && host.offers(Feature.THREAD_DUMPS)) {
                                     dumpsBanner.setVisible(true);
                                     revalidate();
                                 }
@@ -3657,19 +3746,20 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             try (java.io.InputStream in = java.nio.file.Files.newInputStream(doc.path())) {
                 byte[] head = in.readNBytes(512 * 1024);
                 String text = new String(head, doc.charset());
-                if (logsift.jvm.DumpParser.looksLikeDump(text)) {
+                if (logsift.jvm.DumpParser.looksLikeDump(text) && host.offers(Feature.THREAD_DUMPS)) {
                     SwingUtilities.invokeLater(() -> {
                         dumpsBanner.setVisible(true);
                         revalidate();
                     });
                 }
-                if (logsift.crash.HsErr.looksLike(text.substring(0, Math.min(text.length(), 4096)))) {
+                if (logsift.crash.HsErr.looksLike(text.substring(0, Math.min(text.length(), 4096)))
+                        && host.offers(Feature.CRASH)) {
                     SwingUtilities.invokeLater(() -> {
                         crashBanner.setVisible(true);
                         revalidate();
                     });
                 }
-                if (logsift.jvm.GcLog.looksLikeGcLog(text)) {
+                if (logsift.jvm.GcLog.looksLikeGcLog(text) && host.offers(Feature.GC)) {
                     SwingUtilities.invokeLater(() -> {
                         gcBanner.setVisible(true);
                         revalidate();
@@ -3695,9 +3785,13 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         p.add(new JLabel("Logsift doesn't know this log's layout, so it can't show it as columns."), BorderLayout.CENTER);
         javax.swing.JButton define = new javax.swing.JButton("Define Its Format…");
         define.addActionListener(e -> host.defineFormat(this));
+        defineFormatButton = define;
         p.add(define, BorderLayout.EAST);
         return p;
     }
+
+    /** The banner's button (set while the fields are made; shown when the owner defines formats). */
+    private javax.swing.JButton defineFormatButton;
 
     boolean noColumnsShownForTest() {
         return noColumns.isVisible();
@@ -3775,7 +3869,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
                 : "Show All Columns (" + hidden.size() + " hidden)", Icons.of("eye"));
         all.setEnabled(!hidden.isEmpty());
         all.addActionListener(a -> {
-            AppState.prefs().remove(hiddenKey());
+            ctx.prefs().remove(hiddenKey());
             shownEmpty.addAll(emptyColumns);
             applyColumns();
         });
@@ -3791,7 +3885,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
 
     /** Columns hidden in this tab's format (remembered per format). */
     java.util.Set<String> hiddenColumns() {
-        String v = AppState.prefs().get(hiddenKey(), "");
+        String v = ctx.prefs().get(hiddenKey(), "");
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         for (String s : v.split(",")) {
             if (!s.isBlank()) {
@@ -3884,9 +3978,9 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             h.remove(column);
         }
         if (h.isEmpty()) {
-            AppState.prefs().remove(hiddenKey());
+            ctx.prefs().remove(hiddenKey());
         } else {
-            AppState.prefs().put(hiddenKey(), String.join(",", h));
+            ctx.prefs().put(hiddenKey(), String.join(",", h));
         }
         applyColumns();
     }
@@ -3926,7 +4020,8 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         return c -> r.forEachRun(n, c);
     }
 
-    boolean isFiltering() {
+    @Override
+    public boolean isFiltering() {
         return filterResult.isFiltering();
     }
 
@@ -4142,7 +4237,7 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
                         n == 0 ? "Find results" : n == 1 ? String.format("Find results (%,d)",
                                 results.groups().get(0).count()) : "Find results (" + n + " searches)");
                 updateScope();
-                host.tabStatusChanged(LogTab.this);
+                statusChanged();
             }
 
             @Override
@@ -4210,7 +4305,8 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** Opens the find bar (Ctrl+F); text selected in the log becomes the search. */
-    void openFindBar(String text) {
+    @Override
+    public void openFindBar(String text) {
         if (text == null && main.isViewFocused()) {
             text = main.selectionForFind();
         }
@@ -4218,7 +4314,8 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
     }
 
     /** Opens the Filters tab below the log. */
-    void showFilters() {
+    @Override
+    public void showFilters() {
         setBottomCollapsed(false);
         bottom.setSelectedComponent(filterPanel);
     }
@@ -4339,6 +4436,16 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
             }
 
             @Override
+            public boolean canSearchInFolder() {
+                return host.offers(Feature.SEARCH_IN_FOLDER);
+            }
+
+            @Override
+            public SearchHistory recentSearches() {
+                return ctx.findHistory();
+            }
+
+            @Override
             public void closed() {
                 main.focusView();
             }
@@ -4424,10 +4531,402 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         return false;
     }
 
+
+    // ---------------------------------------------------------------- the public viewer (LogViewer)
+
+    /** Made by {@link LogViewer.Opener}: in another program, not in Logsift's window. */
+    private boolean embedded;
+    private LogViewerActions actions;
+
+    /**
+     * This tab is a viewer in another program: it remembers its state in its context, and its
+     * shortcuts work without menus (in Logsift's window the menus have them).
+     */
+    void embedded() {
+        embedded = true;
+        java.util.Properties state = ctx.loadFileState(path);
+        if (state != null && remembersState()) {
+            restoreState(state);
+        }
+        actions().bindKeys(this);
+    }
+
+    /** Status changed: the owner (the window's status bar), listeners and actions hear it. */
+    private void statusChanged() {
+        host.tabStatusChanged(this);
+        fireStatus();
+        if (actions != null) {
+            actions.update();
+        }
+    }
+
+    @Override
+    public LogViewerActions actions() {
+        if (actions == null) {
+            actions = new LogViewerActions(this, host instanceof HostAdapter a && HostAdapter.placesCopies(a.host()));
+            bookmarks.addListener(actions::update);
+        }
+        return actions;
+    }
+
+    @Override
+    public String encoding() {
+        return encodingLabel;
+    }
+
+    @Override
+    public long lineCount() {
+        return doc.lineCount();
+    }
+
+    @Override
+    public boolean isReading() {
+        return doc.isIndexing();
+    }
+
+    @Override
+    public long selectedLine() {
+        return currentLine() + 1;
+    }
+
+    @Override
+    public void goToLine(long line) {
+        showLineWhenAvailable(Math.min(Integer.MAX_VALUE - 1, Math.max(0, line - 1)));
+    }
+
+    @Override
+    public boolean isClosed() {
+        return closed;
+    }
+
+    @Override
+    public void setFollow(boolean on) {
+        main.setFollow(on);
+    }
+
+    @Override
+    public boolean isFollow() {
+        return main.isFollow();
+    }
+
+    @Override
+    public void setFontSize(float points) {
+        main.setFontSize(points);
+        resultsView().setFontSize(points);
+    }
+
+    @Override
+    public void searchAll(SearchQuery query) {
+        findAll(query);
+    }
+
+    @Override
+    public boolean findNext() {
+        return findAgain(true);
+    }
+
+    @Override
+    public boolean findPrevious() {
+        return findAgain(false);
+    }
+
+    /** F3: the find bar's next match, or else the selected Find All's next hit. False: none. */
+    boolean findAgain(boolean forward) {
+        FindBar fb = findBar;
+        if (fb.isVisible() && fb.typedQuery() != null) {
+            return fb.next(forward);
+        } else if (currentFind() != null) {
+            return findNext(forward);
+        } else if (fb.typedQuery() != null) {
+            openFindBar(null); // the last search again
+            return true;
+        } else if (fb.lastRecent() != null) {
+            openFindBar(null); // the last search of any log (a selection still wins)
+            return fb.session() != null || fb.next(forward); // ... goes to its next match
+        }
+        return false;
+    }
+
+    @Override
+    public void addFilter(SearchQuery q, LogViewer.FilterMode mode) {
+        FilterDef.Action action = mode.action();
+        FilterDef d = filterPanel.addFilter(q.text(), action);
+        if (d != null) {
+            d.matchCase = q.matchCase();
+            d.regex = q.regex();
+            d.wholeWord = q.wholeWord();
+            filterPanel.refreshRow(d);
+            filtersChanged();
+            if (action != FilterDef.Action.MARK) {
+                setMatchingOnly(true);
+            }
+        }
+    }
+
+    @Override
+    public void clearFilters() {
+        filterPanel.clearAll();
+    }
+
+    @Override
+    public java.util.SortedMap<Long, String> bookmarkedLines() {
+        java.util.TreeMap<Long, String> out = new java.util.TreeMap<>();
+        bookmarks.all().forEach((line, note) -> out.put(line + 1, note == null ? "" : note));
+        return java.util.Collections.unmodifiableSortedMap(out);
+    }
+
+    @Override
+    public void setBookmark(long line, String note) {
+        bookmarks.set(line - 1, note == null ? "" : note);
+    }
+
+    @Override
+    public void removeBookmark(long line) {
+        bookmarks.remove(line - 1);
+    }
+
+    @Override
+    public String statusText() {
+        LogDocument d = doc;
+        StringBuilder sb = new StringBuilder();
+        long size = d.fileSize();
+        if (!path.equals(d.path())) {
+            try {
+                size = java.nio.file.Files.size(path); // the original, not the converted copy
+            } catch (IOException e) {
+                // keep the copy's size
+            }
+        }
+        sb.append(remoteLabel != null ? "sftp " + remoteLabel : origin != null ? origin : path.toString())
+          .append("   ").append(UiKit.humanBytes(size))
+          .append("   ").append(String.format("%,d lines", d.lineCount()));
+        if (d.isIndexing()) {
+            sb.append("   indexing…");
+        } else if (indexMillis >= 0) {
+            sb.append(String.format("   indexed in %,d ms", indexMillis));
+        }
+        if (error != null) {
+            sb.append("   ⚠ ").append(error);
+        }
+        if (d.pendingChange() != LogDocument.Change.NONE) {
+            sb.append(d.pendingChange() == LogDocument.Change.GREW
+                    ? "   • " + UiKit.humanBytes(d.pendingBytes()) + " more on disk: Reload (F5) to see it"
+                    : "   • the file was replaced on disk: Reload (F5)");
+        }
+        if (remoteStatus != null && !remoteStatus.equals("connected")) {
+            sb.append("   ⚡ ").append(remoteStatus);
+        }
+        return sb.toString();
+    }
+
+    @Override
+    public String positionText() {
+        long cur = currentLine();
+        String pos = cur >= 0 ? String.format("Ln %,d", cur + 1) : "";
+        long time = currentLineTime();
+        if (time != logsift.core.TimeFormat.NONE) {
+            pos += "   " + TimelineBar.formatFull(time);
+        }
+        if (matchingOnly) {
+            pos = "MATCHING ONLY   " + pos;
+        }
+        String follow = main.isFollow() ? "   FOLLOW" : "";
+        return pos + follow + "   " + encodingLabel;
+    }
+
+    /** Asks for a line number and goes there. */
+    void goToLineDialog(java.awt.Component parent) {
+        String s = javax.swing.JOptionPane.showInputDialog(parent,
+                String.format("Line number (1 – %,d):", doc.lineCount()),
+                "Go to Line", javax.swing.JOptionPane.QUESTION_MESSAGE);
+        if (s == null) {
+            return;
+        }
+        try {
+            long line = Long.parseLong(s.trim().replace(",", "").replace("_", ""));
+            showLine(Math.min(Integer.MAX_VALUE - 1, Math.max(0, line - 1)));
+            main.focusView();
+        } catch (NumberFormatException ex) {
+            Toolkit.getDefaultToolkit().beep();
+        }
+    }
+
+    /** Asks for a time and goes to the first line at or after it. */
+    void goToTimeDialog(java.awt.Component parent) {
+        if (timeIndex() == null) {
+            javax.swing.JOptionPane.showMessageDialog(parent, "No timestamps found in this file.", "Go to Time",
+                    javax.swing.JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        long ref = currentLineTime();
+        if (ref == logsift.core.TimeFormat.NONE) {
+            ref = timeIndex().samples().minTime();
+        }
+        String s = (String) javax.swing.JOptionPane.showInputDialog(parent,
+                "Time (10:05, 10:05:30.250 or 2026-10-21 10:05):", "Go to Time",
+                javax.swing.JOptionPane.QUESTION_MESSAGE, null, null, TimelineBar.formatFull(ref).substring(11, 19));
+        if (s == null) {
+            return;
+        }
+        long time = TimelineBar.parseUserTime(s.trim(), ref);
+        if (time == logsift.core.TimeFormat.NONE) {
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        goToTime(time);
+    }
+
+    /**
+     * The formats to read a log with ({@code t}: that log, or null), with "New Format from This
+     * Log…" and "Edit Log Formats…" when {@code define} and {@code edit} are given.
+     */
+    static void formatMenu(javax.swing.JComponent menu, LogTab t, List<logsift.core.CustomFormat> mine,
+                           Runnable define, Runnable edit) {
+        Runnable separator = () -> menu.add(new javax.swing.JPopupMenu.Separator());
+        menu.removeAll();
+        String choice = t == null ? null : t.formatChoice();
+        logsift.core.LogFormat now = t == null ? null : t.logFormat();
+        javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
+        java.util.function.BiConsumer<String, String> radio = (label, name) -> {
+            javax.swing.JRadioButtonMenuItem mi = new javax.swing.JRadioButtonMenuItem(label,
+                    java.util.Objects.equals(choice, name));
+            mi.setEnabled(t != null);
+            mi.addActionListener(e -> {
+                if (t != null) {
+                    t.setFormatChoice(name);
+                }
+            });
+            group.add(mi);
+            menu.add(mi);
+        };
+        radio.accept("Detect Automatically" + (choice == null && now != null ? " (" + now.name() + ")" : ""), null);
+        radio.accept(logsift.core.Formats.PLAIN, logsift.core.Formats.PLAIN);
+        if (!mine.isEmpty()) {
+            separator.run();
+            for (logsift.core.CustomFormat f : mine) {
+                radio.accept(f.name(), f.name());
+            }
+        }
+        separator.run();
+        for (logsift.core.LogFormat f : logsift.core.LogFormat.presets()) {
+            radio.accept(f.name(), f.name());
+        }
+        radio.accept("JSON lines", "JSON lines");
+        radio.accept("CSV (header row, columns by , ; tab or |)", logsift.core.LogFormat.CSV);
+        if (define == null && edit == null) {
+            return;
+        }
+        separator.run();
+        if (define != null) {
+            JMenuItem create = new JMenuItem("New Format from This Log…");
+            create.addActionListener(e -> define.run());
+            create.setEnabled(t != null);
+            menu.add(create);
+        }
+        if (edit != null) {
+            JMenuItem e2 = new JMenuItem("Edit Log Formats…");
+            e2.addActionListener(e -> edit.run());
+            menu.add(e2);
+        }
+    }
+
+    /** Split: the same log again, which the program embedding this viewer places. */
+    void split() {
+        if (!(host instanceof HostAdapter a) || !HostAdapter.placesCopies(a.host())) {
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        openCopy().whenComplete((copy, ex) -> {
+            if (copy != null) {
+                a.host().placeCopy(this, copy);
+            } else {
+                Toolkit.getDefaultToolkit().beep();
+            }
+        });
+    }
+
+    @Override
+    public java.util.concurrent.CompletableFuture<LogViewer> openCopy() {
+        java.util.concurrent.CompletableFuture<LogViewer> out = new java.util.concurrent.CompletableFuture<>();
+        Path read = doc.path();
+        java.nio.charset.Charset cs = doc.charset();
+        java.util.Properties state = saveState();
+        boolean wrap = isWrap();
+        float font = main.fontSize();
+        LogViewerHost owner = host instanceof HostAdapter a ? a.host() : new LogViewerHost() {};
+        Thread t = new Thread(() -> {
+            try {
+                LogDocument d = LogDocument.open(read, logsift.core.LineIndex.DEFAULT_CHUNK_SIZE, cs);
+                SwingUtilities.invokeLater(() -> {
+                    try {
+                        HostAdapter adapter = new HostAdapter(owner);
+                        LogTab copy = new LogTab(d, path, encodingLabel, adapter, ctx);
+                        adapter.attach(copy);
+                        copy.embedded = true;
+                        copy.actions().bindKeys(copy);
+                        if (origin != null) {
+                            copy.setOrigin(origin);
+                        }
+                        if (font > 0) {
+                            copy.setFontSize(font);
+                        }
+                        copy.setWrap(wrap);
+                        copy.restoreState(state);
+                        out.complete(copy);
+                    } catch (RuntimeException e) {
+                        d.close();
+                        out.completeExceptionally(e);
+                    }
+                });
+            } catch (IOException | RuntimeException e) {
+                out.completeExceptionally(e);
+            }
+        }, "logsift-open");
+        t.setDaemon(true);
+        t.start();
+        return out;
+    }
+
+    /** For tests: the timers and the document's following, to check that closing stops them. */
+    boolean timersRunningForTest() {
+        return bookmarkTimer.isRunning() || (alertTimer != null && alertTimer.isRunning());
+    }
+
+    boolean embeddedForTest() {
+        return embedded;
+    }
+
+    /** For tests: the texts of the log's right-click menu at the selected line. */
+    List<String> popupForTest() {
+        JPopupMenu m = new JPopupMenu();
+        extendPopup(main, m);
+        List<String> out = new ArrayList<>();
+        for (java.awt.Component c : m.getComponents()) {
+            if (c instanceof JMenuItem mi) {
+                out.add(mi.getText());
+            }
+        }
+        return out;
+    }
+
+    /** For tests: whether the banners and buttons that need the owner are shown. */
+    boolean defineFormatOfferedForTest() {
+        return defineFormatButton.isVisible();
+    }
+
     private volatile boolean closed;
 
-    void close() {
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        if (embedded && remembersState()) {
+            ctx.saveFileState(path, saveState()); // as Logsift's window does when a tab closes
+        }
         closed = true;
+        ctx.closed(path);
+        ctx.closed(doc.path());
         valueStore.shutdownNow();
         closePivotCache();
         treePanel.dispose();
@@ -4455,5 +4954,9 @@ final class LogTab extends JPanel implements FilterPanel.Listener {
         errorLines.close();
         warningLines.close();
         doc.close();
+        if (actions != null) {
+            actions.update();
+        }
+        fireClosed();
     }
 }

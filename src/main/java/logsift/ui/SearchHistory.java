@@ -35,13 +35,21 @@ final class SearchHistory {
     static final SearchHistory FOLDER = new SearchHistory("folder");
 
     private final String key;
+    private final Supplier<Preferences> prefs;
 
+    /** A history kept in Logsift's own preferences. */
     SearchHistory(String name) {
-        this.key = "searchHistory." + name;
+        this(name, AppState::prefs);
     }
 
-    private static Preferences prefs() {
-        return AppState.prefs();
+    /** A history kept in these preferences (an embedded viewer's context). */
+    SearchHistory(String name, Supplier<Preferences> prefs) {
+        this.key = "searchHistory." + name;
+        this.prefs = prefs;
+    }
+
+    private Preferences prefs() {
+        return prefs.get();
     }
 
     /** The recent searches, most recent first. */

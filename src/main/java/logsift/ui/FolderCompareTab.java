@@ -587,7 +587,7 @@ final class FolderCompareTab extends JPanel {
         return switch (col % 4 == 0 ? 0 : col < 3 ? col : col - 4) {
             case 0 -> n.name() + (n.isFolder() && n.differences() > 0 && side == 0
                     ? "" : "");
-            case 1 -> n.isFolder() ? "" : info.size() < 0 ? "?" : MainFrame.humanBytes(info.size());
+            case 1 -> n.isFolder() ? "" : info.size() < 0 ? "?" : UiKit.humanBytes(info.size());
             default -> info.modified() < 0 ? "" : TIME.format(Instant.ofEpochMilli(info.modified())
                     .atZone(ZoneId.systemDefault()));
         };

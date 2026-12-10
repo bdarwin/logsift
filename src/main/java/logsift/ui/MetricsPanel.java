@@ -45,6 +45,11 @@ final class MetricsPanel extends JPanel {
         /** Opens Settings → Metrics: which numbers in messages count. */
         default void openMetricsSettings() {}
 
+        /** Whether there are settings to open (a program embedding the viewer may not have them). */
+        default boolean hasSettings() {
+            return true;
+        }
+
         /** "10:02:13" for a line, or its number when the log has no times. */
         String describeLine(long line);
     }
@@ -102,6 +107,7 @@ final class MetricsPanel extends JPanel {
         which.putClientProperty("JButton.buttonType", "toolBarButton");
         which.setToolTipText("Settings → Metrics: numbers after key= (latency=35, items=3) and how many to show");
         which.addActionListener(e -> host.openMetricsSettings());
+        which.setVisible(host.hasSettings());
         top.add(which);
         add(top, BorderLayout.NORTH);
 
@@ -229,7 +235,7 @@ final class MetricsPanel extends JPanel {
                 logsift.core.Problems.unexpected(e); // a bug, if not a read or connection failure
                 error = e.getMessage();
             } catch (OutOfMemoryError e) {
-                error = "not enough memory for this (" + MainFrame.memoryAdvice() + ")";
+                error = "not enough memory for this (" + UiKit.memoryAdvice() + ")";
             }
             Metrics done = r;
             String failed = error;

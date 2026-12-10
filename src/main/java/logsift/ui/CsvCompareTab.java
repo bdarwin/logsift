@@ -1118,7 +1118,7 @@ final class CsvCompareTab extends JPanel {
             }
             TableDiffResult r = result;
             String rows = r == null ? "" : String.format(Locale.ROOT, "%,d rows · ", s == 0 ? r.leftRows() : r.rightRows());
-            fileInfo[s].setText(rows + f.header().size() + " columns" + (size >= 0 ? " · " + MainFrame.humanBytes(size) : ""));
+            fileInfo[s].setText(rows + f.header().size() + " columns" + (size >= 0 ? " · " + UiKit.humanBytes(size) : ""));
             fileInfo[s].setToolTipText(sep + " · " + f.charset().displayName());
         }
         fileRow.revalidate();
