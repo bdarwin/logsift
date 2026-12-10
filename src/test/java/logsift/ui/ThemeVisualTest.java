@@ -40,6 +40,11 @@ class ThemeVisualTest {
     void setUp() throws Exception {
         Files.createDirectories(dir);
         Files.createDirectories(shots);
+        // a clean start, as VisualTest has; what was there is put back when done
+        savedPrefs = snapshot(AppState.prefs());
+        VisualTest.clearPrefs(AppState.prefs());
+        emptyHome();
+        noJvmBar = System.getProperty("logsift.noJvmBar");
         System.setProperty("logsift.noJvmBar", "true");
         var prefs = AppState.prefs();
         prefs.putBoolean("columns", true);
@@ -62,6 +67,56 @@ class ThemeVisualTest {
             Theme.apply(Theme.Style.CLASSIC, false); // as the other visual tests expect
             return null;
         });
+        logsift.chat.ChatService.useFactory(null);
+        emptyHome();
+        VisualTest.clearPrefs(AppState.prefs());
+        savedPrefs.forEach((path, keys) -> {
+            java.util.prefs.Preferences n = AppState.prefs().node(path);
+            keys.forEach(n::put);
+        });
+        if (noJvmBar == null) {
+            System.clearProperty("logsift.noJvmBar");
+        } else {
+            System.setProperty("logsift.noJvmBar", noJvmBar);
+        }
+    }
+
+    private java.util.Map<String, java.util.Map<String, String>> savedPrefs;
+    private String noJvmBar;
+
+    /** Every key of a node and its children, by the child's path below the node. */
+    private static java.util.Map<String, java.util.Map<String, String>> snapshot(java.util.prefs.Preferences root)
+            throws java.util.prefs.BackingStoreException {
+        java.util.Map<String, java.util.Map<String, String>> out = new java.util.LinkedHashMap<>();
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>(List.of(""));
+        while (!todo.isEmpty()) {
+            String path = todo.pop();
+            java.util.prefs.Preferences n = root.node(path);
+            java.util.Map<String, String> keys = new java.util.LinkedHashMap<>();
+            for (String k : n.keys()) {
+                keys.put(k, n.get(k, ""));
+            }
+            out.put(path, keys);
+            for (String c : n.childrenNames()) {
+                todo.push(path.isEmpty() ? c : path + "/" + c);
+            }
+        }
+        return out;
+    }
+
+    /** Logsift's test folder emptied, and the formats it had forgotten. */
+    private static void emptyHome() throws Exception {
+        Path home = AppState.home();
+        if (Files.exists(home)) {
+            try (var walk = Files.walk(home)) {
+                for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    if (!p.equals(home)) {
+                        Files.delete(p);
+                    }
+                }
+            }
+        }
+        LogsiftContext.standard().forgetFormatsForTest();
     }
 
     @Test

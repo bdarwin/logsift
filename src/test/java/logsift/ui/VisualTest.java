@@ -89,12 +89,10 @@ class VisualTest {
                 }
             }
         }
-        // emptied rather than removed: another visual test may have made Logsift's window first
-        var prefs = AppState.prefs();
-        for (String child : prefs.childrenNames()) {
-            prefs.node(child).removeNode();
-        }
-        prefs.clear();
+        // emptied, not removed: another visual test may have made Logsift's window first, and its
+        // parts keep their nodes ("chat", "chat/audit")
+        clearPrefs(AppState.prefs());
+        LogsiftContext.standard().forgetFormatsForTest(); // as read from the folder just emptied
         // the test's own JVM writes the logs here: no "this JVM writes this log" bar in the
         // screenshots, except in the test about that bar
         System.setProperty("logsift.noJvmBar", "true");
@@ -110,6 +108,14 @@ class VisualTest {
             frame.setVisible(true);
             return null;
         });
+    }
+
+    /** A node's keys and its children's, the nodes kept. */
+    static void clearPrefs(java.util.prefs.Preferences p) throws java.util.prefs.BackingStoreException {
+        for (String child : p.childrenNames()) {
+            clearPrefs(p.node(child));
+        }
+        p.clear();
     }
 
     @AfterAll

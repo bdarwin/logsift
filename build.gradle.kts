@@ -277,6 +277,8 @@ val visualTest by tasks.registering(Test::class) {
     systemProperty("logsift.visual.sizeMb", (project.findProperty("sizeMb") ?: "1024").toString())
     // -Pwide6000Rows=20000: a bigger table of 6,000 columns for the pivot test
     project.findProperty("wide6000Rows")?.let { systemProperty("wide6000.rows", it.toString()) }
+    // -PvisualClassOrder=org.junit.jupiter.api.ClassOrderer\$ClassName: the test classes in a set order
+    project.findProperty("visualClassOrder")?.let { systemProperty("junit.jupiter.testclass.order.default", it.toString()) }
     // -PvisualTheme=logsift runs VisualTest in Logsift's look (Classic by default)
     project.findProperty("visualTheme")?.let { systemProperty("logsift.visual.theme", it.toString()) }
     // -PvisualDir=/tmp/logs puts the test logs somewhere neutral (for README screenshots)

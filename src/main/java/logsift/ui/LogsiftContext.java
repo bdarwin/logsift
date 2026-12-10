@@ -144,6 +144,11 @@ public final class LogsiftContext {
         return f;
     }
 
+    /** Reads the formats from disk again next time (tests that start from an empty folder). */
+    void forgetFormatsForTest() {
+        formats = null;
+    }
+
     void saveCustomFormats(List<logsift.core.CustomFormat> list) throws IOException {
         formats = List.copyOf(list);
         logsift.core.CustomFormat.save(formatsFile(), list);
