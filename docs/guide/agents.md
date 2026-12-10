@@ -334,6 +334,8 @@ try (LogsiftTools logsift = LogsiftTools.builder()
 
 **The guide.** Small models do much better with instructions. `guide()` in Java, the `guide` tool over MCP and `logsift-mcp skill` give the same text: which tool for which question, the order to call them in, an example call for every tool, and the mistakes to avoid.
 
+**The log viewer too.** A Java Swing program can also show logs with Logsift's own log viewer, and hand them to these tools so they work on what the person sees: see [Logsift in your own program](embedding.md).
+
 ## What it can't do
 
 - Replace, move or delete any file. Without **Let agents change things**, change anything at all.

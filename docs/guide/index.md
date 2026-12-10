@@ -49,6 +49,7 @@ New to Logsift? Start with [Opening logs](opening-logs.md) and [The log view](lo
 | [Settings](settings.md) | Every setting and where Logsift keeps its files |
 | [Assistant](assistant.md) | Asking GitHub Copilot or Claude Code about the open logs and your services' logs, in its own tab: clickable lines, models and credits, what it's told, every chat kept and searchable, and an audit of what went wrong |
 | [Coding agents](agents.md) | Letting GitHub Copilot, Claude Code and other agents ask Logsift about your logs; what is masked |
+| [Logsift in your own program](embedding.md) | Logsift's log viewer as a Swing component in a Java program of your own: its context, actions and shortcuts, what it asks of your program, look and feel, and Logsift's tools on the same logs |
 | [Keyboard shortcuts](shortcuts.md) | All the keys, by area |
 | [Troubleshooting and FAQ](troubleshooting.md) | Messages you may see, and what to do |
 
