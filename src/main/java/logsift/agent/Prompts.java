@@ -91,6 +91,32 @@ public final class Prompts {
                                 deeper with the ids it gives.
                                 4. heap_waste: copies of the same strings and empty collections worth fixing.""" + EVIDENCE
                                 + "\nEnd with: what holds the memory, why it is kept, and the change that frees it."),
+                new Prompt("find_code", "Find the code behind an error",
+                        "From a stack trace or log line to the deployed code that wrote it, and to the same code on a "
+                                + "branch of the source, to propose a fix.",
+                        List.of(new Arg("error", "A stack trace, a stack frame or a log line.", true),
+                                new Arg("program", "The deployed jar, WAR or folder (a path), or a running JVM (jvm:1, "
+                                        + "a service) (optional).", false),
+                                new Arg("repo", "The git repository with the source (optional).", false),
+                                new Arg("branch", "The branch to fix (optional: the one checked out).", false)),
+                        a -> "Find the code behind this error with Logsift's tools:\n" + or(a, "error", "?")
+                                + "\n\nThe deployed program: " + or(a, "program", "not given: ask which jar or JVM it is, or "
+                                + "find it with list_logs and list_jvms") + "\nThe source: " + or(a, "repo", "not given")
+                                + (a.get("branch") == null || a.get("branch").isBlank() ? "" : ", branch "
+                                + a.get("branch").strip()) + """
+
+
+                                1. jar_info on the program (jar=<path>, or jvm=<handle>): its build, version and \
+                                libraries. The jar is the version that ran.
+                                2. A stack trace: code_for with frame= the trace; it shows the deployed method, \
+                                decompiled, with the line marked. A log line without a trace: log_origin with message= \
+                                the line, then code_for on its first candidate.
+                                3. With the source: code_for again with repo= and branch=: whether that method looks \
+                                unchanged, moved, changed or gone there, with its source.
+                                4. Explain the error from the code, and propose the fix against the branch's source, \
+                                not the decompiled text. If the line doesn't fit the jar, say the log came from \
+                                another build.""" + EVIDENCE
+                                + "\nEnd with: where it fails (class, method, line), why, and the change to make."),
                 new Prompt("compare_runs", "Compare a bad run with a good one",
                         "What is different in the logs of a run that failed from one that worked.",
                         List.of(new Arg("bad", "The bad run's log (path or name).", true),

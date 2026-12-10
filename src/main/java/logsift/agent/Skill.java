@@ -158,7 +158,8 @@ public final class Skill {
                 + "(.hprof), crash files (Windows .dmp/.mdmp, Java hs_err_pid) and profiles (.jfr) on this computer, fast on gigabytes. "
                 + "Use it when the user asks about a log or crash file, such as what went wrong, errors and exceptions, "
                 + "when a problem started, slow requests, one request or id across logs, comparing a bad run with "
-                + "a good one, or exact counts with SQL."
+                + "a good one, exact counts with SQL, or the deployed Java code (from its jar) behind a stack trace "
+                + "or log line."
                 + (tools.stream().allMatch(Tool::readOnly) ? " Read-only." : "")
                 + (catalog.isEmpty() ? "" : " Knows where the person's logs are, for their services "
                         + serviceNames(catalog) + ": use it for those services' logs even without a path.")
@@ -198,6 +199,8 @@ public final class Skill {
                 - Heap dumps: each run reads the dump again (a big one takes minutes), so ask for what you need \
                 in few runs: `analyze_heap_dump` first, then `heap_why_alive` or `heap_objects` with an `object=obj:…` \
                 id it gave (ids stay the same for the same file).
+                - Code tools (`jar_info`, `code_for`, `log_origin`): a jar's classes are read once and kept in \
+                Logsift's folder, so later runs on the same jar are quick.
                 - `%s tools` lists the tools; `%s tools NAME` shows one tool's arguments.
                 """.formatted(cmd, cmd));
         if (windows) {

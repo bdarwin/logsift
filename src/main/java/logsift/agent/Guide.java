@@ -119,6 +119,14 @@ public final class Guide {
                 "~/src/config.mine.yml", "theirs", "~/src/config.theirs.yml"));
         put("list_bookmarks", "the bookmarks of a log", args("log", LOG));
         put("list_log_formats", "the log formats Logsift knows, with their fields", args());
+        // from logs to code
+        put("jar_info", "what a deployed jar is: its build, own classes and libraries with versions", args("jar",
+                "/opt/orders/orders.jar"));
+        put("code_for", "the deployed code at a stack frame, and the same method on a branch", args("jar",
+                "/opt/orders/orders.jar", "frame", "at com.acme.orders.OrderService.total(OrderService.java:118)",
+                "repo", "~/src/orders", "branch", "release/2.3"));
+        put("log_origin", "which code wrote a log line", args("jar", "/opt/orders/orders.jar", "message",
+                "Order for 4711 too big: 120"));
         // tools that change something
         put("export_lines", "save the lines about one order to a new file", args("log", LOG, "query", "order 4711",
                 "whole_entries", true, "save_to", "~/logs/orders/order-4711.log"));
@@ -282,6 +290,11 @@ public final class Guide {
         row(b, tools, "\"Take a thread dump of it\"", "thread_dump", "the person is asked first");
         row(b, tools, "\"What's filling its memory?\"", "heap_histogram", "the person is asked first");
         row(b, tools, "\"Profile it for 30 seconds\"", "record_profile", "JFR only; the person is asked first");
+        row(b, tools, "\"Which version is deployed? Which libraries?\"", "jar_info", "the jar is the version: build, "
+                + "libraries");
+        row(b, tools, "\"Show me the code of this stack frame\"", "code_for", "decompiled from the jar, line marked; "
+                + "`repo`+`branch` for the source");
+        row(b, tools, "\"Which code wrote this log line?\"", "log_origin", "the logging call, from the jar's strings");
         row(b, tools, "\"Save these lines to a file\"", "export_lines", "changes something: a new file");
         row(b, tools, "\"Save the differences\"", "export_diff", "changes something: a new file");
         row(b, tools, "\"Bookmark line 1200\"", "set_bookmark", "changes something; `list_bookmarks` reads them");
@@ -333,6 +346,16 @@ public final class Guide {
                 4. `heap_waste` for memory spent on copies of strings and empty collections.
                 A dump on a server: the same calls with `server=deploy@prod-7` and the full `path` there. The person \
                 is asked first (connecting, then reading it there or `on_server=copy_here`); if they say no, stop.
+
+                **From an error in the logs to the code (a Java service)**
+                1. `jar_info` with `jar` (the deployed jar, WAR or folder; or `jvm` for a running one): its build \
+                and libraries. The jar is the version that ran; no commit is needed.
+                2. `code_for` with `frame` (a stack trace line, or the whole trace): the deployed method, decompiled, \
+                the line marked. A note that the line doesn't fit means the log came from another build.
+                3. `code_for` again with `repo` and `branch`: whether that method looks unchanged, moved, changed or \
+                gone on the branch, with its source there. Propose a fix against the branch's source, not the \
+                decompiled text.
+                4. For a log line without a stack trace: `log_origin` with the `message` first.
 
                 **A crash**
                 1. `analyze_crash` on the file. 2. `crash_threads` (filter by the crashed thread or "lock"). \

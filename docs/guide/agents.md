@@ -229,6 +229,9 @@ The file is plain JSON, if you prefer to write it by hand:
 | **compare_profiles** | Two profiles of the same program (`.jfr` or collapsed stacks), say before and after a release: the methods whose share of time, allocations or lock waits grew or shrank. Shares compare fairly even when the recordings differ in length |
 | **compare_thread_dumps** | Thread dumps from separate files taken seconds apart: threads stuck in the same place in every dump, who holds the locks others wait for, threads new, gone or doing something else |
 | **record_profile** | A short Flight Recorder recording (5 to 60 seconds) of a running JVM: CPU, wall clock, allocations or lock waits, **asked every time** (or never, as you choose under Running JVMs → Recordings). One at a time; the program runs a few percent slower meanwhile. Explained like a profile and saved in `~/.logsift/profiles` for `compare_profiles`. Only Flight Recorder: never async-profiler or method tracing |
+| **jar_info** | What a deployed Java program is, from its jar (a Spring Boot jar, a WAR, a plain jar with `lib/`, or a running JVM's, as you allow): when it was built and its version, its own classes by package, its libraries with versions. See [From logs to code](code-links.md) |
+| **code_for** | The deployed code at a stack frame (or the first frame of a whole stack trace in the program's own code), **decompiled from the jar** with the frame's line marked. With your repository and a branch: whether that method looks unchanged, moved, changed or gone there, matched by class, name and parameters, with its source. Reads the repository with `git`, never changes it |
+| **log_origin** | Which code wrote a log line: the methods whose strings make up the message (`{}`, `%s` and string concatenation match any value), best first, with the logging call's line and the first one's code |
 | **list_bookmarks** | The bookmarks of a log, with their notes, or which logs have bookmarks |
 | **list_log_formats** | The log formats Logsift knows, built in and your own, with their columns |
 | **network_check** | How Logsift reaches the internet: its proxy setting (automatic, manual or none), the proxy GitHub and a web address go through, and with `test` whether GitHub can be reached. For when opening a log from a web address fails |
@@ -252,6 +255,8 @@ From a crash file the agent gets only the explanation: stacks, modules and facts
 
 Long answers are cut, and say where. Slow work, such as a first look at a multi-GB log, goes on in the background. The agent is told to ask again in a few seconds.
 
+The code tools read the deployed jar (a path, a running JVM's, or one copied from a server as you allow) and, if you give one, your repository, with `git` and only to read. See [From logs to code](code-links.md).
+
 Every heap tool also takes a dump on a server: `server` (`deploy@prod-7`, `prod-7:2222`) and the dump's full path there. You are asked before Logsift signs in to look, then before it reads the dump there (with what that takes on the machine) or, with `on_server=copy_here`, copies it to this computer. See [Heap: for AI agents](heap.md#for-ai-agents).
 
 ## Ready-made tasks
@@ -263,6 +268,7 @@ Logsift also offers tasks that tell the agent how to go about a job, step by ste
 | **investigate** | the problem in your words, and where (optional) | Finds the logs, insights and root causes, errors over time, the lines around the first error, one failing request end to end |
 | **explain_crash** | the crash file, and the logs around it (optional) | Explains the dump or `hs_err` file, the other threads and libraries, and what the logs show just before |
 | **explain_heap_dump** | the heap dump's path, and its server (optional) | What fills the heap, why the biggest suspect is alive, what it holds, and the wasted memory |
+| **find_code** | a stack trace or log line; the jar or JVM, the repository and branch (optional) | The deployed code at the error, decompiled with the line marked, and the same method on your branch, to propose a fix there |
 | **compare_runs** | the bad run's log and the good run's | What's new or different in the bad run, and when they diverge |
 | **find_slow** | a service or log | Durations and percentiles over time, the slowest requests followed end to end, GC and threads for Java |
 | **health_check** | a service or log | A short report: healthy or not, and the top three things to look at |

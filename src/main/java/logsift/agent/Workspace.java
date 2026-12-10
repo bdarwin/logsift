@@ -615,6 +615,15 @@ public final class Workspace implements AutoCloseable {
     }
 
     private OpenHeaps heaps;
+    private OpenCode code;
+
+    /** The deployed programs agents look into in this session, each read once for all the code tools. */
+    synchronized OpenCode code() {
+        if (code == null) {
+            code = new OpenCode(this);
+        }
+        return code;
+    }
 
     /** The heap dumps agents read in this session, kept open so each is read once for all heap tools. */
     synchronized OpenHeaps heaps() {
@@ -850,11 +859,17 @@ public final class Workspace implements AutoCloseable {
     public void close() {
         JvmReach j;
         OpenHeaps h;
+        OpenCode c;
         synchronized (this) {
             j = jvms;
             jvms = null;
             h = heaps;
             heaps = null;
+            c = code;
+            code = null;
+        }
+        if (c != null) {
+            c.close(); // the jars read for agents
         }
         if (h != null) {
             h.close(); // the heap dumps read for agents (and readers this session started on servers)

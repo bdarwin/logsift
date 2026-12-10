@@ -49,7 +49,9 @@ import logsift.agent.mcp.McpServer;
  * all the heap tools, their objects named {@code obj:123}) between calls; it is safe to call from
  * several threads at once. A first look at a big log or heap dump answers "Still …" (outcome
  * {@code still working}): call again with the same arguments. A heap dump on a server ({@code server}
- * argument) is looked at, read there or copied here only after the approver says yes.
+ * argument) is looked at, read there or copied here only after the approver says yes, and so is a
+ * running JVM's jar or a jar on a server for the code tools ({@code jar_info}, {@code code_for},
+ * {@code log_origin}); they read a repository given to them with {@code git}, never changing it.
  */
 public final class LogsiftTools implements AutoCloseable {
 

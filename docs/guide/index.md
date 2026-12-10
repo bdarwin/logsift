@@ -40,6 +40,7 @@ New to Logsift? Start with [Opening logs](opening-logs.md) and [The log view](lo
 | [Thread dumps](threads.md) | Findings (deadlocks, lock queues, stuck and busy threads), the thread list, state colours, timeline, compare |
 | [Profiling and flame graphs](profiling.md) | What to measure, reading a flame graph and its colours, comparing runs |
 | [Heap](heap.md) | Live heap histograms, heap dumps (what fills the heap, why it is alive, map, waste, classes), comparing dumps, dumps on a server |
+| [From logs to code](code-links.md) | For agents: the deployed Java code at a stack frame or behind a log line, decompiled from the jar, and the same method on a branch of your repository |
 | [Crash dumps](crash-dumps.md) | Windows dumps (`.dmp`, `.mdmp`) of any program and Java crash reports (`hs_err_pid`): what happened, the code to blame, every thread's stack, which threads may have caused it, what to try |
 
 ## Everything else

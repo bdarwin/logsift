@@ -67,6 +67,8 @@ dependencies {
     // Markdown (BSD-2) for the assistant's answers, with tables
     implementation("org.commonmark:commonmark:0.24.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.24.0")
+    // Vineflower (Apache 2.0) decompiles deployed classes for the code tools (code_for, log_origin)
+    implementation("org.vineflower:vineflower:1.12.0")
 
     testImplementation(platform("org.junit:junit-bom:5.14.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")

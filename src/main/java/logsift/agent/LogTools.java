@@ -53,6 +53,7 @@ public final class LogTools {
         all.addAll(FileTools.all());
         all.addAll(JvmCompareTools.all());
         all.addAll(ChangeTools.all());
+        all.addAll(CodeTools.all());
         return List.copyOf(all);
     }
 

@@ -148,7 +148,8 @@ All of `lib` on the class path is simplest. If you keep it small:
 | `logsift-theme-<version>.jar`, `flatlaf-fonts-inter`, `flatlaf-fonts-jetbrains-mono` | Logsift's look, a FlatLaf theme. Logsift's window uses it; the viewer doesn't install it, and your program can: see [Logsift's look in your own program](theme.md) |
 | `quackjvm-core`, `quackjvm-agent` | Logsift's table and SQL helpers (the viewer won't open a log without them) |
 | `duckdb_jdbc` | The **Query** tab and the tools' SQL. Without it, the rest works. The *any Java* zip's has it for every system |
-| `jsch` | The tools' SSH (heap dumps and JVMs on servers) |
+| `jsch` | The tools' SSH (heap dumps, jars and JVMs on servers) |
+| `vineflower` | The code tools (`code_for`, `log_origin`): decompiling a deployed jar's methods. Without it, the other tools work |
 | `jackson-*`, `commonmark*`, `copilot-sdk*`, `jna`, `objenesis` | Logsift's assistant; not needed for the viewer or the tools |
 
 ## A context: where it keeps what it remembers

@@ -292,7 +292,8 @@ class McpServerTest {
                 "analyze_heap_dump", "heap_why_alive", "heap_objects", "heap_waste", "heap_classes", "heap_map",
                 "network_check", "filter", "timeline", "follow", "list_files", "profile_columns",
                 "merge_tables", "show_entry", "compare_heap_dumps", "compare_histograms", "compare_profiles",
-                "compare_thread_dumps", "record_profile", "merge3", "list_bookmarks", "list_log_formats"),
+                "compare_thread_dumps", "record_profile", "merge3", "list_bookmarks", "list_log_formats",
+                "jar_info", "code_for", "log_origin"),
                 tools.stream().map(t -> map(t).get("name")).toList());
         for (Object t : tools) {
             Map<String, Object> d = map(t);
@@ -717,8 +718,8 @@ class McpServerTest {
         assertTrue(map(init.get("capabilities")).containsKey("prompts"), init.toString());
         assertTrue(String.valueOf(init.get("instructions")).contains("list_logs"));
         List<Object> prompts = list(map(request("prompts/list", Map.of()).get("result")).get("prompts"));
-        assertEquals(List.of("investigate", "explain_crash", "explain_heap_dump", "compare_runs", "find_slow",
-                "health_check"),
+        assertEquals(List.of("investigate", "explain_crash", "explain_heap_dump", "find_code", "compare_runs",
+                "find_slow", "health_check"),
                 prompts.stream().map(p -> map(p).get("name")).toList());
         for (Object p : prompts) {
             assertFalse(list(map(p).get("arguments")).isEmpty(), String.valueOf(map(p).get("name")));
@@ -740,6 +741,14 @@ class McpServerTest {
                 + "server= to every heap tool"), heapText);
         assertTrue(heapText.contains("heap_why_alive") && heapText.contains("heap_objects")
                 && heapText.contains("heap_waste"), heapText);
+        Map<String, Object> code = map(request("prompts/get", Map.of("name", "find_code", "arguments",
+                Map.of("error", "at com.acme.Orders.total(Orders.java:118)", "program", "/opt/orders/orders.jar",
+                        "repo", "~/src/orders", "branch", "release/2.3"))).get("result"));
+        String codeText = String.valueOf(map(map(list(code.get("messages")).get(0)).get("content")).get("text"));
+        assertTrue(codeText.contains("at com.acme.Orders.total(Orders.java:118)") && codeText.contains(
+                "The source: ~/src/orders, branch release/2.3"), codeText);
+        assertTrue(codeText.contains("jar_info") && codeText.contains("code_for") && codeText.contains("log_origin"),
+                codeText);
         assertNotNull(request("prompts/get", Map.of("name", "nope")).get("error"));
     }
 
