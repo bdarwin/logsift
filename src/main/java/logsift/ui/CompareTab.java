@@ -124,7 +124,8 @@ final class CompareTab extends JPanel {
             @Override
             public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean focus,
                                                            int row, int col) {
-                String text = esc(String.valueOf(v)).replace("&lt;*>", "<span style='color:#8A8F98'>∗</span>");
+                String text = esc(String.valueOf(v)).replace("&lt;*>", "<span style='color:"
+                        + Theme.hex(Theme.color("Logsift.faint", 0x8A8F98)) + "'>" + Theme.glyphs("∗", Theme.monoFont(12)) + "</span>");
                 super.getTableCellRendererComponent(t, "<html><nobr>" + text + "</nobr></html>", sel, focus, row, col);
                 setFont(Theme.monoFont(t.getFont().getSize2D()));
                 return this;
@@ -262,7 +263,7 @@ final class CompareTab extends JPanel {
                 }
                 case MORE -> {
                     text = String.format("×%.1f", d.ratio());
-                    c = new Color(0xC27C00);
+                    c = Theme.color("Logsift.level.warn", 0xC27C00);
                 }
                 case LESS -> {
                     text = String.format("÷%.1f", 1 / Math.max(1e-9, d.ratio()));

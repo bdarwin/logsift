@@ -79,10 +79,10 @@ final class ThreadsTab extends JPanel {
         }
     }
 
-    private static final Color RED = new Color(0xDC2626);
-    private static final Color AMBER = new Color(0xD97706);
-    private static final Color BLUE = new Color(0x2563EB);
-    private static final Color GREEN = new Color(0x16A34A);
+    private static final Color RED = Theme.color("Logsift.level.error", 0xDC2626);
+    private static final Color AMBER = Theme.color("Logsift.level.warn", 0xD97706);
+    private static final Color BLUE = Theme.color("Logsift.info", 0x2563EB);
+    private static final Color GREEN = Theme.color("Logsift.ok", 0x16A34A);
 
     private final String source;
     private final Capture capture;

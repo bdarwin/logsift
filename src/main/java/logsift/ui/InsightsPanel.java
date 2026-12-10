@@ -69,10 +69,10 @@ final class InsightsPanel extends JPanel {
         void reportChanged(Insights.Report report);
     }
 
-    private static final Color RED = new Color(0xDC2626);
-    private static final Color AMBER = new Color(0xD97706);
-    private static final Color BLUE = new Color(0x2563EB);
-    private static final Color GREEN = new Color(0x16A34A);
+    private static final Color RED = Theme.color("Logsift.level.error", 0xDC2626);
+    private static final Color AMBER = Theme.color("Logsift.level.warn", 0xD97706);
+    private static final Color BLUE = Theme.color("Logsift.info", 0x2563EB);
+    private static final Color GREEN = Theme.color("Logsift.ok", 0x16A34A);
 
     private final Host host;
     private final JLabel summary = new JLabel(" ");
@@ -251,7 +251,7 @@ final class InsightsPanel extends JPanel {
 
         JLabel title = new JLabel(f.title());
         title.setFont(title.getFont().deriveFont(Font.BOLD));
-        p.setToolTipText(f.template() == null ? null : f.template().text().replace("<*>", "∗"));
+        p.setToolTipText(f.template() == null ? null : f.template().text().replace("<*>", Theme.glyphs("∗")));
         c.gridx = 1;
         c.gridheight = 1;
         c.weightx = 1;
@@ -343,7 +343,7 @@ final class InsightsPanel extends JPanel {
         text.setOpaque(false);
         text.putClientProperty(javax.swing.JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
         javax.swing.JOptionPane.showMessageDialog(this, text, k.title(), javax.swing.JOptionPane.INFORMATION_MESSAGE,
-                Icons.of("lightbulb", AMBER, 28));
+                Icons.of("lightbulb", Theme.color("Logsift.icon", AMBER), 28));
     }
 
     private static String esc(String s) {

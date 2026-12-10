@@ -227,9 +227,9 @@ final class CrashTab extends JPanel {
 
     private static Color severityColor(CrashReport.Severity s) {
         return switch (s) {
-            case ERROR -> new Color(0xDC2626);
-            case WARN -> new Color(0xD97706);
-            case INFO -> new Color(0x9CA3AF);
+            case ERROR -> Theme.color("Logsift.level.error", 0xDC2626);
+            case WARN -> Theme.color("Logsift.level.warn", 0xD97706);
+            case INFO -> Theme.color("Logsift.faint", 0x9CA3AF);
         };
     }
 
@@ -239,7 +239,7 @@ final class CrashTab extends JPanel {
                 BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.uiColor("Separator.foreground", Color.LIGHT_GRAY)),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)));
         boolean noCrash = r.title().startsWith("No crash");
-        Color accent = noCrash ? new Color(0x2563EB) : new Color(0xDC2626);
+        Color accent = noCrash ? Theme.color("Logsift.icon", 0x2563EB) : Theme.color("Logsift.level.error", 0xDC2626);
         JLabel title = new JLabel("<html><b style='font-size:1.3em'>" + esc(r.title()) + "</b></html>",
                 Icons.of(noCrash ? "info" : "octagon-alert", accent, 22), SwingConstants.LEFT);
         title.setIconTextGap(10);
@@ -466,7 +466,7 @@ final class CrashTab extends JPanel {
         String detail = f.detail() == null || f.detail().isBlank() ? "" : "<br><span style='color:#6b7280'>"
                 + esc(f.detail()) + "</span>";
         String advice = f.tryThis() == null || f.tryThis().isBlank() ? ""
-                : "<br><span style='color:#2563eb'>What to try: </span>" + esc(f.tryThis());
+                : "<br><span style='color:" + Theme.hex(Theme.color("Logsift.html.accent", 0x2563EB)) + "'>What to try: </span>" + esc(f.tryThis());
         JLabel t = new JLabel("<html><div style='width:760px'><b style='font-size:1.1em'>" + esc(f.title()) + "</b>"
                 + detail + advice + "</div></html>");
         c.add(t, BorderLayout.CENTER);
@@ -499,7 +499,7 @@ final class CrashTab extends JPanel {
                 boolean crashed = g.threads().get(0).crashed();
                 setFont(getFont().deriveFont(crashed ? Font.BOLD : Font.PLAIN));
                 if (!sel && crashed && col == 1) {
-                    setForeground(new Color(0xDC2626));
+                    setForeground(Theme.color("Logsift.level.error", 0xDC2626));
                 } else if (!sel) {
                     setForeground(t.getForeground());
                 }
@@ -663,7 +663,7 @@ final class CrashTab extends JPanel {
                 if (!sel) {
                     setForeground(f.kind() == CrashReport.FrameKind.SYSTEM || f.guessed()
                             ? Theme.uiColor("Label.disabledForeground", Color.GRAY)
-                            : f.kind() == CrashReport.FrameKind.GENERATED ? new Color(0x7C3AED) : table.getForeground());
+                            : f.kind() == CrashReport.FrameKind.GENERATED ? Theme.color("Logsift.code.generated", 0x7C3AED) : table.getForeground());
                 }
                 setHorizontalAlignment(col == 0 ? RIGHT : LEFT);
                 setToolTipText(col == 1 ? kindText(f) : null);
@@ -798,7 +798,7 @@ final class CrashTab extends JPanel {
                 CrashReport.Module m = moduleModel.rows.get(t.convertRowIndexToModel(row));
                 setFont(t.getFont().deriveFont(m.note().equals("the crash is here") ? Font.BOLD : Font.PLAIN));
                 if (!sel) {
-                    setForeground(m.note().equals("the crash is here") ? new Color(0xDC2626)
+                    setForeground(m.note().equals("the crash is here") ? Theme.color("Logsift.level.error", 0xDC2626)
                             : m.note().equals("unloaded") ? Theme.uiColor("Label.disabledForeground", Color.GRAY)
                             : t.getForeground());
                 }

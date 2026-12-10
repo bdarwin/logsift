@@ -818,6 +818,7 @@ final class FilterPanel extends JPanel {
 
     /** A small bell, outlined when off and filled amber when on. */
     static final class BellIcon implements Icon {
+        private static final Color BELL = Theme.color("Logsift.level.warn", 0xB77800);
         private final boolean on;
 
         BellIcon(boolean on) {
@@ -840,10 +841,10 @@ final class FilterPanel extends JPanel {
             bell.curveTo(12.5, 5, 11.5, 2, 8, 2);
             bell.closePath();
             if (on) {
-                g.setColor(new Color(0xF5A524));
+                g.setColor(Theme.warningMark());
                 g.fill(bell);
             }
-            g.setColor(on ? new Color(0xB77800) : Theme.gutterForeground());
+            g.setColor(on ? BELL : Theme.gutterForeground());
             g.setStroke(new java.awt.BasicStroke(1.3f));
             g.draw(bell);
             g.fillOval(6, 13, 4, 3);

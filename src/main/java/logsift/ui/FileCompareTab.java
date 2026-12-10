@@ -49,8 +49,8 @@ final class FileCompareTab extends JPanel {
 
     private final Host host;
     private final FileNavigator[] nav = {
-        new FileNavigator("Left (older)", new Color(0xDC2626)),
-        new FileNavigator("Right (newer)", new Color(0x16A34A))
+        new FileNavigator("Left (older)", Theme.color("Logsift.diff.left", 0xDC2626)),
+        new FileNavigator("Right (newer)", Theme.color("Logsift.diff.right", 0x16A34A))
     };
     /** The two browsers: in the tab before the first comparison, then in the comparison's place for the table. */
     private final JPanel sides = new JPanel(new GridLayout(1, 2, CsvCompareTab.DRAWER_GAP, 0));

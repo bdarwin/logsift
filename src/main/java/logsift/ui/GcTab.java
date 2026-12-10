@@ -175,9 +175,9 @@ final class GcTab extends JPanel {
     private JComponent tile(String big, String small, Bad bad) {
         JPanel t = new JPanel(new BorderLayout());
         Color line = switch (bad) {
-            case BAD -> new Color(0xDC2626);
-            case WARN -> new Color(0xD97706);
-            case OK -> new Color(0x16A34A);
+            case BAD -> Theme.color("Logsift.level.error", 0xDC2626);
+            case WARN -> Theme.color("Logsift.level.warn", 0xD97706);
+            case OK -> Theme.color("Logsift.ok", 0x16A34A);
             case NONE -> Theme.uiColor("Separator.foreground", Color.LIGHT_GRAY);
         };
         t.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 3, 0, 0, line),
@@ -210,17 +210,17 @@ final class GcTab extends JPanel {
     private JPanel card(GcReport.Finding f) {
         JPanel c = new JPanel(new BorderLayout(0, 6));
         Color line = switch (f.severity()) {
-            case BAD -> new Color(0xDC2626);
-            case WARN -> new Color(0xD97706);
-            case GOOD -> new Color(0x16A34A);
-            case INFO -> new Color(0x9CA3AF);
+            case BAD -> Theme.color("Logsift.level.error", 0xDC2626);
+            case WARN -> Theme.color("Logsift.level.warn", 0xD97706);
+            case GOOD -> Theme.color("Logsift.ok", 0x16A34A);
+            case INFO -> Theme.color("Logsift.faint", 0x9CA3AF);
         };
         c.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 4, 0, 0, line),
                 BorderFactory.createEmptyBorder(6, 12, 6, 6)));
         c.setAlignmentX(LEFT_ALIGNMENT);
-        String advice = f.advice().isEmpty() ? "" : "<br><span style='color:#2563eb'>What to try: </span>" + esc(f.advice());
+        String advice = f.advice().isEmpty() ? "" : "<br><span style='color:" + Theme.hex(Theme.color("Logsift.html.accent", 0x2563EB)) + "'>What to try: </span>" + esc(f.advice());
         JLabel t = new JLabel("<html><div style='width:640px'><b style='font-size:1.15em'>" + esc(f.title())
-                + "</b><br><span style='color:#6b7280'>" + esc(f.detail()) + "</span>" + advice + "</div></html>");
+                + "</b><br><span style='color:" + Theme.hex(Theme.color("Logsift.html.muted", 0x6B7280)) + "'>" + esc(f.detail()) + "</span>" + advice + "</div></html>");
         c.add(t, BorderLayout.CENTER);
         if (f.line() >= 0) {
             JPanel b = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -235,15 +235,15 @@ final class GcTab extends JPanel {
 
     // ---------------------------------------------------------------- charts
 
-    private static final Color BEFORE = new Color(0xF59E0B);
-    private static final Color AFTER = new Color(0x2563EB);
-    private static final Color SIZE = new Color(0x9CA3AF);
-    private static final Color FULL = new Color(0xDC2626);
-    private static final Color YOUNG = new Color(0x3B82F6);
-    private static final Color MIXED = new Color(0x0D9488);
-    private static final Color MARK = new Color(0x8B5CF6);
-    private static final Color STALL = new Color(0xEA580C);
-    private static final Color OTHER = new Color(0x6B7280);
+    private static final Color BEFORE = Theme.color("Logsift.gc.before", 0xF59E0B);
+    private static final Color AFTER = Theme.color("Logsift.gc.after", 0x2563EB);
+    private static final Color SIZE = Theme.color("Logsift.gc.size", 0x9CA3AF);
+    private static final Color FULL = Theme.color("Logsift.level.error", 0xDC2626);
+    private static final Color YOUNG = Theme.color("Logsift.gc.young", 0x3B82F6);
+    private static final Color MIXED = Theme.color("Logsift.gc.mixed", 0x0D9488);
+    private static final Color MARK = Theme.color("Logsift.gc.mark", 0x8B5CF6);
+    private static final Color STALL = Theme.color("Logsift.level.warn", 0xEA580C);
+    private static final Color OTHER = Theme.color("Logsift.gc.other", 0x6B7280);
 
     private JComponent chartPanel(JComponent c, JComponent extra) {
         JPanel p = new JPanel(new BorderLayout());

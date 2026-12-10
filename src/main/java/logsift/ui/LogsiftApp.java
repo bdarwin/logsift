@@ -123,7 +123,7 @@ public final class LogsiftApp {
             boolean dark = AppState.prefs().getBoolean("dark", false);
             Theme.setFontFamily(AppState.prefs().get("fontFamily", null));
             LogView.setTabWidth(AppState.prefs().getInt("tabWidth", 4));
-            Theme.apply(dark);
+            Theme.apply(Theme.Style.of(AppState.prefs().get("theme", "logsift")), dark);
             MainFrame.exitOnClose = true;
             MainFrame f = new MainFrame();
             f.setVisible(true);

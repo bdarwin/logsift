@@ -529,11 +529,11 @@ final class ProfilePanel extends JPanel {
         }
 
         private static Color barColor() {
-            return Theme.isDark() ? new Color(0x60A5FA) : new Color(0x2563EB);
+            return Theme.color("Logsift.chart.bar", 0x2563EB, 0x60A5FA);
         }
 
         private static Color hoverColor() {
-            return Theme.isDark() ? new Color(0xFB923C) : new Color(0xD97706);
+            return Theme.color("Logsift.chart.barHover", 0xD97706, 0xFB923C);
         }
 
         @Override
@@ -607,8 +607,7 @@ final class ProfilePanel extends JPanel {
                 }
                 boolean other = b.label().equals(ColumnProfile.OTHER);
                 if (i == hover && clickable(i)) {
-                    g.setColor(Theme.uiColor("List.hoverBackground", Theme.isDark() ? new Color(0x2F343C)
-                            : new Color(0xEEF2F7)));
+                    g.setColor(Theme.uiColor("List.hoverBackground", Theme.color("Logsift.hover", 0xEEF2F7, 0x2F343C)));
                     g.fillRect(0, y, w, ROW);
                 }
                 g.setColor(other ? Theme.gutterForeground() : Theme.foreground());

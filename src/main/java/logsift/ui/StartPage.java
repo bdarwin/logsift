@@ -114,7 +114,7 @@ final class StartPage extends JPanel {
         searchFolder.putClientProperty("JButton.buttonType", "borderless");
         searchFolder.setForeground(Theme.uiColor("Component.accentColor", new Color(0x2563EB)));
         searchFolder.setFocusable(false);
-        searchFolder.setIcon(Icons.of("folder-search", Theme.uiColor("Component.accentColor", new Color(0x2563EB)), 16));
+        searchFolder.setIcon(Icons.of("folder-search", Theme.color("Logsift.icon", Theme.uiColor("Component.accentColor", new Color(0x2563EB))), 16));
         searchFolder.addActionListener(e -> host.searchFolder());
         col.add(left(searchFolder));
         col.add(Box.createVerticalStrut(16));
@@ -132,11 +132,11 @@ final class StartPage extends JPanel {
     }
 
     private JButton action(String icon, String name, String key, String detail, Runnable r) {
-        String sub = "#858b94"; // readable on light and dark
+        String sub = Theme.hex(Theme.color("Logsift.html.muted", 0x858B94)); // readable on light and dark
         JButton b = new JButton("<html><b style='font-size:1.1em'>" + name + "</b>"
                 + (key == null ? "" : "&nbsp;&nbsp;<span style='color:" + sub + "'>" + key + "</span>")
                 + "<br><span style='color:" + sub + "'>" + detail + "</span></html>",
-                Icons.of(icon, Theme.uiColor("Component.accentColor", new Color(0x2563EB)), 26));
+                Icons.of(icon, Theme.color("Logsift.icon", Theme.uiColor("Component.accentColor", new Color(0x2563EB))), 26));
         b.setHorizontalAlignment(SwingConstants.LEFT);
         b.setIconTextGap(14);
         b.setFocusable(false);

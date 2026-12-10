@@ -80,7 +80,7 @@ final class LogBar extends JPanel {
             if (stale) {
                 Graphics2D g = (Graphics2D) g0.create();
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(Theme.isDark() ? new Color(0x6B5310) : new Color(0xFFE08A));
+                g.setColor(Theme.color("Logsift.attention.background", 0xFFE08A, 0x6B5310));
                 g.fillRoundRect(1, 2, getWidth() - 2, getHeight() - 4, 10, 10);
                 g.dispose();
             }
@@ -96,7 +96,7 @@ final class LogBar extends JPanel {
             if (anythingSet) {
                 Graphics2D g = (Graphics2D) g0.create();
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(Theme.isDark() ? new Color(0x1E3A6E) : new Color(0xDBE7FF));
+                g.setColor(Theme.color("Logsift.active.background", 0xDBE7FF, 0x1E3A6E));
                 g.fillRoundRect(1, 2, getWidth() - 2, getHeight() - 4, 10, 10);
                 g.dispose();
             }
@@ -457,7 +457,7 @@ final class LogBar extends JPanel {
         boolean was = stale;
         stale = c != LogDocument.Change.NONE;
         if (stale) {
-            reload.setForeground(Theme.pick(new Color(0x5C4300), new Color(0xFFE7A3)));
+            reload.setForeground(Theme.color("Logsift.attention.foreground", 0x5C4300, 0xFFE7A3));
             reload.setFont(UIManager.getFont("Button.font").deriveFont(Font.BOLD));
             reload.setText(c == LogDocument.Change.GREW
                     ? "Reload (+" + UiKit.humanBytes(doc.pendingBytes()) + ")" : "Reload (file replaced)");
@@ -651,13 +651,14 @@ final class LogBar extends JPanel {
             int w = getWidth();
             int h = getHeight();
             Color fg = on ? Theme.foreground() : Theme.gutterForeground();
-            g.setColor(Theme.isDark() ? new Color(0x2F343C) : new Color(0xE9EDF2));
-            g.fillRoundRect(0, 1, w - 1, h - 2, h - 2, h - 2);
+            g.setColor(Theme.color("Logsift.chip.background", 0xE9EDF2, 0x2F343C));
+            int arc = UIManager.getInt("Logsift.chip.arc") > 0 ? UIManager.getInt("Logsift.chip.arc") : h - 2;
+            g.fillRoundRect(0, 1, w - 1, h - 2, arc, arc);
             if (!on) {
                 g.setColor(Theme.gutterForeground());
                 g.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
                         new float[] {3f, 2f}, 0f));
-                g.drawRoundRect(0, 1, w - 1, h - 3, h - 2, h - 2);
+                g.drawRoundRect(0, 1, w - 1, h - 3, arc, arc);
             }
             int x = 8;
             if (dot != null) {
@@ -679,7 +680,7 @@ final class LogBar extends JPanel {
             int cx = w - 11;
             int cy = h / 2;
             if (overX) {
-                g.setColor(Theme.isDark() ? new Color(0x454B55) : new Color(0xD3D9E1));
+                g.setColor(Theme.color("Logsift.chip.hover", 0xD3D9E1, 0x454B55));
                 g.fillOval(cx - 6, cy - 6, 12, 12);
             }
             g.setColor(fg);

@@ -17,14 +17,14 @@ class AssistantLooksTest {
     @Test
     void colorsFollowASwitchBetweenLightAndDark() {
         try {
-            Theme.apply(false);
+            Theme.apply(Theme.Style.CLASSIC, false);
             Color c = Theme.pick(new Color(0xFFFFFF), new Color(0x101010));
             Color look = Theme.uiColor("Panel.background", Color.RED);
             Color missing = Theme.uiColor("No.such.color", Theme.pick(Color.YELLOW, Color.BLUE));
             int lightLook = look.getRGB();
             assertEquals(0xFFFFFFFF, c.getRGB());
             assertEquals(Color.YELLOW.getRGB(), missing.getRGB());
-            Theme.apply(true);
+            Theme.apply(Theme.Style.CLASSIC, true);
             // the same colors, set on a label or border before the switch, are the dark ones now
             assertEquals(0xFF101010, c.getRGB());
             assertEquals(0x10, c.getRed());
@@ -34,7 +34,7 @@ class AssistantLooksTest {
             assertEquals(new Color(0x101010), c, "equal to the plain color it is now");
             assertTrue(ChatColors.accent().getRGB() == 0xFFA78BFA, "the assistant's violet, its dark shade");
         } finally {
-            Theme.apply(false);
+            Theme.apply(Theme.Style.CLASSIC, false);
         }
     }
 

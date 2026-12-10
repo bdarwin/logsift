@@ -68,10 +68,17 @@ final class PivotChart extends JComponent {
     }
 
     /** Colours that tell apart well, in light and dark mode. */
-    static final Color[] PALETTE = {
-        new Color(0x4E79A7), new Color(0xF28E2B), new Color(0x59A14F), new Color(0xE15759), new Color(0x76B7B2),
-        new Color(0xEDC948), new Color(0xB07AA1), new Color(0xFF9DA7), new Color(0x9C755F), new Color(0xBAB0AC)
-    };
+    static final Color[] PALETTE = series(
+        0x4E79A7, 0xF28E2B, 0x59A14F, 0xE15759, 0x76B7B2, 0xEDC948, 0xB07AA1, 0xFF9DA7, 0x9C755F, 0xBAB0AC);
+
+    /** Classic's colors; in Logsift's look calm ones ({@code Logsift.chart.series.0} to {@code .9}). */
+    private static Color[] series(int... classic) {
+        Color[] c = new Color[classic.length];
+        for (int i = 0; i < c.length; i++) {
+            c[i] = Theme.color("Logsift.chart.series." + i, classic[i]);
+        }
+        return c;
+    }
 
     static Color color(int i) {
         Color c = PALETTE[i % PALETTE.length];
@@ -429,12 +436,12 @@ final class PivotChart extends JComponent {
         if (plot.width < 20 || plot.height < 20) {
             return;
         }
-        Color grid = Theme.pick(new Color(0xE5E7EB), new Color(0x3A3D42));
+        Color grid = Theme.color("Logsift.chart.grid", 0xE5E7EB, 0x3A3D42);
         Color axisText = Theme.uiColor("Label.disabledForeground", Color.GRAY);
         // value grid
         for (double t : ticks) {
             double f = (t - lo) / (hi - lo);
-            g.setColor(t == 0 ? Theme.pick(new Color(0x9CA3AF), new Color(0x6B7280)) : grid);
+            g.setColor(t == 0 ? Theme.color("Logsift.chart.axis", 0x9CA3AF, 0x6B7280) : grid);
             g.setStroke(new BasicStroke(1f));
             String label = tickLabel(t, pct);
             if (hor) {

@@ -224,11 +224,10 @@ final class DetailsPanel extends JPanel {
 
     /** Pretty JSON with colors: keys blue, strings green, numbers purple, literals orange. */
     private static void colorize(String s, StyledDocument doc) throws BadLocationException {
-        boolean dark = Theme.isDark();
-        SimpleAttributeSet key = attrs(dark ? new Color(0x7FB4FF) : new Color(0x1D4ED8), true);
-        SimpleAttributeSet str = attrs(dark ? new Color(0x98C379) : new Color(0x15803D), false);
-        SimpleAttributeSet num = attrs(dark ? new Color(0xD19AFF) : new Color(0x7E22CE), false);
-        SimpleAttributeSet lit = attrs(dark ? new Color(0xE5A062) : new Color(0xC2410C), false);
+        SimpleAttributeSet key = attrs(Theme.color("Logsift.syntax.key", 0x1D4ED8, 0x7FB4FF), true);
+        SimpleAttributeSet str = attrs(Theme.color("Logsift.syntax.string", 0x15803D, 0x98C379), false);
+        SimpleAttributeSet num = attrs(Theme.color("Logsift.syntax.number", 0x7E22CE, 0xD19AFF), false);
+        SimpleAttributeSet lit = attrs(Theme.color("Logsift.syntax.literal", 0xC2410C, 0xE5A062), false);
         SimpleAttributeSet punct = attrs(Theme.gutterForeground(), false);
         int i = 0;
         while (i < s.length()) {

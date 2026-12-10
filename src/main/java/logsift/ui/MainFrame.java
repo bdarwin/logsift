@@ -135,7 +135,7 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
     private final StartPage startPage = new StartPage(startHost);
     private String updateUrl = HelpSupport.REPO + "/releases/latest";
     private final JProgressBar progress = new JProgressBar(0, 1000);
-    private float fontSize = PREFS.getFloat("fontSize", 13f);
+    private float fontSize = PREFS.getFloat("fontSize", Theme.defaultFontSize());
 
     /** Ends the program when the window is closed (set by the app, not by tests). */
     static volatile boolean exitOnClose;
@@ -3385,10 +3385,10 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         updateButton.setName("updateButton");
         updateButton.putClientProperty("JButton.buttonType", "roundRect");
         updateButton.putClientProperty("FlatLaf.style", "borderWidth: 0; focusWidth: 0; innerFocusWidth: 0");
-        updateButton.setIcon(Icons.of("circle-arrow-down", Color.WHITE, 14));
+        updateButton.setIcon(Icons.of("circle-arrow-down", Theme.color("Logsift.onPrimary", Color.WHITE), 14));
         updateButton.setFont(updateButton.getFont().deriveFont(Font.BOLD));
         updateButton.setBackground(Theme.uiColor("Component.accentColor", new Color(0x2563EB)));
-        updateButton.setForeground(Color.WHITE);
+        updateButton.setForeground(Theme.color("Logsift.onPrimary", Color.WHITE));
         updateButton.setFocusable(false);
         updateButton.setMargin(new java.awt.Insets(1, 8, 1, 10));
         updateButton.setVisible(false);
@@ -3987,7 +3987,7 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         int n = ErrorReporter.session().count();
         errorsButton.setVisible(n > 0);
         errorsButton.setText("⚠ " + SessionErrors.countText(n));
-        errorsButton.setForeground(Theme.pick(new Color(0xB45309), new Color(0xF5C451)));
+        errorsButton.setForeground(Theme.color("Logsift.level.warn", 0xB45309, 0xF5C451));
     }
 
     JButton errorsButtonForTest() {
@@ -5137,6 +5137,19 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         boolean dark = !Theme.isDark();
         PREFS.putBoolean("dark", dark);
         Theme.apply(dark);
+    }
+
+    /** Logsift's look or Classic, at once; the log font follows it unless one was chosen. */
+    void setStyle(Theme.Style style) {
+        PREFS.put("theme", style.name().toLowerCase(java.util.Locale.ROOT));
+        if (style == Theme.style()) {
+            return;
+        }
+        Theme.apply(style, Theme.isDark());
+        if (PREFS.get("fontSize", null) == null) {
+            fontSize = Theme.defaultFontSize();
+        }
+        applyFontSize();
     }
 
     @Override

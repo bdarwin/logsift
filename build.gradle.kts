@@ -159,6 +159,31 @@ dependencies {
     implementation(files(heapJar))
 }
 
+// Logsift's look, a FlatLaf theme in a jar of its own: it needs only FlatLaf and its two font
+// packages, so any Swing program can use it without the rest of Logsift.
+val flatlafInter = "com.formdev:flatlaf-fonts-inter:4.1"
+val flatlafMono = "com.formdev:flatlaf-fonts-jetbrains-mono:2.304"
+// (src/theme/java and src/theme/resources)
+val theme: SourceSet by sourceSets.creating
+dependencies {
+    "themeImplementation"("com.formdev:flatlaf:3.7.2")
+    "themeImplementation"(flatlafInter)
+    "themeImplementation"(flatlafMono)
+}
+val themeJar by tasks.registering(Jar::class) {
+    description = "Logsift's look as a FlatLaf theme, for Logsift and any Swing program."
+    archiveBaseName = "logsift-theme"
+    from(theme.output)
+    manifest {
+        attributes("Implementation-Title" to "Logsift theme", "Implementation-Version" to project.version)
+    }
+}
+dependencies {
+    implementation(files(themeJar))
+    implementation(flatlafInter)
+    implementation(flatlafMono)
+}
+
 application {
     mainClass = "logsift.ui.LogsiftApp"
     applicationDefaultJvmArgs = listOf("-Xmx2g", "-XX:+UseZGC", "--enable-native-access=ALL-UNNAMED")
@@ -202,6 +227,13 @@ tasks.test {
     systemProperty("logsift.home", layout.buildDirectory.dir("test-home").get().asFile.absolutePath)
     // no display, as on the Linux build servers: code that needs one fails here too, not only there
     systemProperty("java.awt.headless", "true")
+    // ThemeModuleTest loads the theme jar with only FlatLaf beside it
+    dependsOn(themeJar)
+    val themeAlone = files(themeJar, theme.runtimeClasspath.filter { it.name.endsWith(".jar") })
+    inputs.files(themeAlone).withPropertyName("themeAlone")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dlogsift.themeClasspath=" + themeAlone.files.joinToString(File.pathSeparator))
+    })
     // GuideLinksTest checks the user guide's links and pictures: run it again when they change
     inputs.dir("docs/guide").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("docs/screenshots").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -245,6 +277,8 @@ val visualTest by tasks.registering(Test::class) {
     systemProperty("logsift.visual.sizeMb", (project.findProperty("sizeMb") ?: "1024").toString())
     // -Pwide6000Rows=20000: a bigger table of 6,000 columns for the pivot test
     project.findProperty("wide6000Rows")?.let { systemProperty("wide6000.rows", it.toString()) }
+    // -PvisualTheme=logsift runs VisualTest in Logsift's look (Classic by default)
+    project.findProperty("visualTheme")?.let { systemProperty("logsift.visual.theme", it.toString()) }
     // -PvisualDir=/tmp/logs puts the test logs somewhere neutral (for README screenshots)
     systemProperty("logsift.visual.dir", (project.findProperty("visualDir")
             ?: layout.buildDirectory.dir("visual").get().asFile.absolutePath).toString())

@@ -4714,7 +4714,7 @@ final class LogTab extends LogViewer implements FilterPanel.Listener {
                     : "   • the file was replaced on disk: Reload (F5)");
         }
         if (remoteStatus != null && !remoteStatus.equals("connected")) {
-            sb.append("   ⚡ ").append(remoteStatus);
+            sb.append(Theme.glyphs("   ⚡ ")).append(remoteStatus);
         }
         return sb.toString();
     }

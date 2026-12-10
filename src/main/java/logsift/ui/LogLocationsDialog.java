@@ -224,7 +224,7 @@ final class LogLocationsDialog extends JDialog {
                 Item it = (Item) v;
                 String d = it.description == null || it.description.isBlank() ? "" : it.description;
                 setText("<html><b>" + esc(it.name.isBlank() ? "(no name)" : it.name) + "</b>"
-                        + (it.project ? " <span style='color:#2563eb'>project</span>" : "")
+                        + (it.project ? " <span style='color:" + Theme.hex(Theme.color("Logsift.html.accent", 0x2563EB)) + "'>project</span>" : "")
                         + "<br><span style='color:" + (sel ? "inherit" : "#6b7280") + "'>"
                         + esc(d.length() > 46 ? d.substring(0, 46) + "…" : d) + "</span></html>");
                 setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
@@ -782,7 +782,7 @@ final class LogLocationsDialog extends JDialog {
         access.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.uiColor("Separator.foreground", Color.LIGHT_GRAY)),
                 BorderFactory.createEmptyBorder(8, 14, 8, 14)));
-        accessText.setIcon(Icons.of("triangle-alert", new Color(0xD97706), 16));
+        accessText.setIcon(Icons.of("triangle-alert", Theme.color("Logsift.level.warn", 0xD97706), 16));
         accessText.setIconTextGap(8);
         access.add(accessText, BorderLayout.CENTER);
         JButton allow = new JButton("Let Agents Read Them");

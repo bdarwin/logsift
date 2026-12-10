@@ -484,8 +484,15 @@ final class SettingsDialog extends JDialog {
         add(p, l, f, "", stripes);
         JCheckBox timeline = check("Show the timeline", PREFS.getBoolean("timeline", true), frame::setTimelineEverywhere);
         add(p, l, f, "", timeline);
+        JComboBox<String> look = new JComboBox<>(java.util.Arrays.stream(Theme.Style.values())
+                .map(st -> st.label).toArray(String[]::new));
+        look.setName("theme");
+        look.setSelectedIndex(Theme.style().ordinal());
+        look.addActionListener(e -> frame.setStyle(Theme.Style.values()[look.getSelectedIndex()]));
+        add(p, l, f, "Look", look);
         JCheckBox dark = check("Dark mode", Theme.isDark(), frame::setDark);
         add(p, l, f, "", dark);
+        note(p, l, f, "Logsift: quiet, with violet only for the assistant. Classic: the look of earlier versions.");
 
         heading(p, "Files", l, f, true);
         List<String> names = new ArrayList<>();

@@ -660,11 +660,11 @@ final class LogFormatsPanel extends JPanel {
     }
 
     private static Color okColor() {
-        return Theme.pick(new Color(0x1A7F37), new Color(0x56D364));
+        return Theme.color("Logsift.ok", 0x1A7F37, 0x56D364);
     }
 
     private static Color errorColor() {
-        return Theme.pick(new Color(0xCF222E), new Color(0xFF7B72));
+        return Theme.color("Logsift.level.error", 0xCF222E, 0xFF7B72);
     }
 
     /** Sample lines split into the format's columns, plus the time as read. */

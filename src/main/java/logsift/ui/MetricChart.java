@@ -206,8 +206,8 @@ final class MetricChart extends JComponent {
             }
         }
         // the dots
-        Color dot = Theme.isDark() ? new Color(96, 165, 250, 150) : new Color(37, 99, 235, 120);
-        Color hot = Theme.isDark() ? new Color(251, 146, 60, 200) : new Color(217, 119, 6, 190);
+        Color dot = Theme.color("Logsift.chart.dot", new Color(37, 99, 235, 120), new Color(96, 165, 250, 150));
+        Color hot = Theme.color("Logsift.chart.hot", new Color(217, 119, 6, 190), new Color(251, 146, 60, 200));
         for (int i = 0; i < values.length; i++) {
             if (!byIndex && times[i] == TimeFormat.NONE) {
                 continue;
@@ -234,7 +234,7 @@ final class MetricChart extends JComponent {
                     by.get(b).add(values[i]);
                 }
             }
-            g.setColor(Theme.isDark() ? new Color(0xF87171) : new Color(0xDC2626));
+            g.setColor(Theme.color("Logsift.level.error", 0xDC2626, 0xF87171));
             g.setStroke(new BasicStroke(1.6f));
             int px = -1;
             int py = -1;
@@ -261,7 +261,7 @@ final class MetricChart extends JComponent {
         }
         // things that never ended
         if (!byIndex && openTimes.length > 0) {
-            g.setColor(Theme.isDark() ? new Color(0xF87171) : new Color(0xDC2626));
+            g.setColor(Theme.color("Logsift.level.error", 0xDC2626, 0xF87171));
             for (long t : openTimes) {
                 int xx = (int) Math.round(x(0, t));
                 g.fillRect(xx - 1, TOP - 4, 3, 9);

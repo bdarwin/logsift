@@ -71,15 +71,15 @@ final class ChatMarkdown {
     static String css(java.awt.Font font) {
         Color fg = Theme.foreground();
         Color dim = Theme.dimmedForeground();
-        Color code = Theme.pick(new Color(0xF2F3F5), new Color(0x2B2D30));
-        Color link = Theme.uiColor("Component.linkColor", Theme.pick(new Color(0x2F6FDB), new Color(0x6CA4F8)));
+        Color code = Theme.color("Logsift.chat.codeBackground", 0xF2F3F5, 0x2B2D30);
+        Color link = Theme.color("Logsift.ai.text", Theme.uiColor("Component.linkColor", Theme.pick(new Color(0x2F6FDB), new Color(0x6CA4F8))));
         Color rule = Theme.uiColor("Separator.foreground", Color.LIGHT_GRAY);
         String mono = Theme.monoFont(font.getSize2D()).getFamily();
         int size = font.getSize();
         return "body{font-family:'" + font.getFamily() + "';font-size:" + size + "pt;color:" + hex(fg)
                 + ";margin:0}"
                 + "p{margin-top:0;margin-bottom:6px}"
-                + "h1,h2,h3,h4{margin-top:6px;margin-bottom:4px;color:" + hex(ChatColors.accent()) + "}"
+                + "h1,h2,h3,h4{margin-top:6px;margin-bottom:4px;color:" + hex(Theme.color("Logsift.ai.text", ChatColors.accent())) + "}"
                 + "h1{font-size:" + (size + 4) + "pt}h2{font-size:" + (size + 2) + "pt}h3,h4{font-size:" + (size + 1) + "pt}"
                 + "ul,ol{margin-top:0;margin-bottom:6px;margin-left:18px}"
                 + "li{margin-bottom:2px}"
@@ -90,7 +90,7 @@ final class ChatMarkdown {
                 + hex(ChatColors.accent()) + "}"
                 + "table{border-collapse:collapse;margin-bottom:6px}"
                 + "th,td{border:1px solid " + hex(rule) + ";padding:3px 8px}"
-                + "th{color:" + hex(ChatColors.accent()) + ";text-align:left}"
+                + "th{color:" + hex(Theme.color("Logsift.ai.text", ChatColors.accent())) + ";text-align:left}"
                 + "th{background:" + hex(ChatColors.accentWash()) + "}";
     }
 

@@ -404,7 +404,7 @@ final class HeapTab extends JPanel {
         dump.setEnabled(!on);
         bar.setValue(0);
         bar.setVisible(on);
-        status.setForeground(text.startsWith("Could not") ? new Color(0xDC2626)
+        status.setForeground(text.startsWith("Could not") ? Theme.color("Logsift.level.error", 0xDC2626)
                 : Theme.uiColor("Label.disabledForeground", Color.GRAY));
         status.setText(text);
         changed.run();
@@ -549,8 +549,8 @@ final class HeapTab extends JPanel {
             super.getTableCellRendererComponent(t, v, s, f, r, c);
             String text = String.valueOf(v);
             if (!s) {
-                setForeground(text.startsWith("+") ? new Color(0xDC2626)
-                        : text.startsWith("−") ? new Color(0x2563EB) : t.getForeground());
+                setForeground(text.startsWith("+") ? Theme.color("Logsift.level.error", 0xDC2626)
+                        : text.startsWith("−") ? Theme.color("Logsift.less", 0x2563EB) : t.getForeground());
             }
             return this;
         }

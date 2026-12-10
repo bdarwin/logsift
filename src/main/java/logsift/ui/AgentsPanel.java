@@ -290,7 +290,7 @@ final class AgentsPanel extends JPanel {
         changes.addActionListener(e -> save());
         p.add(changes);
         p.add(note("Only in the folders above. Agents never replace or remove a file; without this they only read."));
-        saveError.setForeground(new Color(0xDC2626));
+        saveError.setForeground(Theme.color("Logsift.level.error", 0xDC2626));
         saveError.setAlignmentX(LEFT_ALIGNMENT);
         p.add(saveError);
         return p;

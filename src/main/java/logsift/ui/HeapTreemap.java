@@ -256,13 +256,19 @@ final class HeapTreemap extends JPanel {
     private static Color color(int node, String label, int depth) {
         boolean dark = Theme.isDark();
         if (node < 0) {
-            return dark ? new Color(0x3A3D42) : new Color(0xE5E7EB);
+            return Theme.color("Logsift.chart.empty", 0xE5E7EB, 0x3A3D42);
         }
         String cls = label.replaceFirst("^[\\d,]+ × ", "");
         cls = cls.indexOf(' ') < 0 ? cls : cls.substring(0, cls.indexOf(' '));
         float hue = (cls.hashCode() & 0xFFFF) / 65535f;
         float sat = dark ? 0.45f : 0.38f;
         float bri = dark ? 0.40f + 0.08f * depth : 0.78f + 0.07f * depth;
+        if (javax.swing.UIManager.getBoolean("Logsift.chart.calm")) {
+            // Logsift's look: blues, teals and grays only (no red, amber, green or violet)
+            hue = 0.47f + hue * 0.17f;
+            sat = dark ? 0.30f : 0.22f;
+            bri = dark ? 0.26f + 0.06f * depth : 0.84f + 0.04f * depth;
+        }
         return Color.getHSBColor(hue, sat, bri);
     }
 
@@ -324,7 +330,7 @@ final class HeapTreemap extends JPanel {
             layoutBoxes(b, new Rectangle2D.Double(4, 4, getWidth() - 8, getHeight() - 8), 0);
             Font f0 = getFont().deriveFont(Font.BOLD, 12f);
             Font f1 = getFont().deriveFont(11f);
-            Color text = Theme.isDark() ? new Color(0xF4F4F5) : new Color(0x1F2328);
+            Color text = Theme.color("Logsift.text", 0x1F2328, 0xF4F4F5);
             Color line = Theme.background();
             for (Placed p : placed) {
                 Rectangle2D.Double r = p.r();
@@ -341,7 +347,7 @@ final class HeapTreemap extends JPanel {
                 g.setStroke(new BasicStroke(1));
                 g.drawRect(x, y, w, h);
                 if (p.box().node() >= 0 && p.box().node() == selected) {
-                    g.setColor(Theme.isDark() ? new Color(0xFBBF24) : new Color(0xD97706));
+                    g.setColor(Theme.color("Logsift.text", 0xD97706, 0xFBBF24));
                     g.setStroke(new BasicStroke(2));
                     g.drawRect(x + 1, y + 1, w - 2, h - 2);
                 }

@@ -190,7 +190,8 @@ final class MergeTab extends JPanel {
         JPanel p = new JPanel(new GridLayout(1, 3, Arrows.WIDTH, 0));
         p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 1, 0,
                 Theme.uiColor("Separator.foreground", Color.LIGHT_GRAY)), BorderFactory.createEmptyBorder(3, 0, 3, 0)));
-        Color[] colors = {new Color(0x2563EB), new Color(0x6B7280), new Color(0x16A34A)};
+        Color[] colors = {Theme.color("Logsift.diff.changed.edge", 0x2563EB), Theme.color("Logsift.muted", 0x6B7280),
+            Theme.color("Logsift.diff.added.edge", 0x16A34A)};
         String[] what = {"Yours", "Result", "Theirs"};
         for (int s = 0; s < 3; s++) {
             JLabel l = new JLabel("<html><b>" + what[s] + "</b>&nbsp;&nbsp;<font color='"
@@ -679,7 +680,7 @@ final class MergeTab extends JPanel {
                         g.setColor(DiffPane.edge(band));
                         g.fillRoundRect(x - 4, y + 1, fm.stringWidth(a) + 8, rh - 2, 6, 6);
                     }
-                    g.setColor(hot ? Color.WHITE : Theme.pick(new Color(0x3B5BA5), new Color(0x9DB7F0)));
+                    g.setColor(hot ? Color.WHITE : Theme.color("Logsift.diff.link", 0x3B5BA5, 0x9DB7F0));
                     g.drawString(a, x, y + fm.getAscent() + 1);
                 }
             }

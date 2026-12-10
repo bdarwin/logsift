@@ -82,7 +82,7 @@ class EmbedVisualTest {
             if (frame != null) {
                 frame.dispose();
             }
-            Theme.apply(false); // back to Logsift's look for the other visual tests
+            Theme.apply(Theme.Style.CLASSIC, false); // as the other visual tests expect
             return null;
         });
     }
@@ -270,7 +270,7 @@ class EmbedVisualTest {
     @Order(3)
     void twoViewersSideBySideUnderFlatLaf() throws Exception {
         onEdt(() -> {
-            Theme.apply(false); // FlatLaf light, as a host using FlatLaf would
+            Theme.apply(Theme.Style.CLASSIC, false); // FlatLaf light, as a host using FlatLaf would
             return null;
         });
         LogsiftContext ctx = LogsiftContext.of(dir.resolve("host-home"));
@@ -324,7 +324,7 @@ class EmbedVisualTest {
     @Order(4)
     void aDarkLookGivesDarkColors() throws Exception {
         onEdt(() -> {
-            Theme.apply(true); // FlatLaf dark
+            Theme.apply(Theme.Style.CLASSIC, true); // FlatLaf dark
             return null;
         });
         settle();
@@ -357,7 +357,7 @@ class EmbedVisualTest {
     @Order(5)
     void viewersOfTwoProgramsShowTheirOwnBookmarks() throws Exception {
         onEdt(() -> {
-            Theme.apply(false);
+            Theme.apply(Theme.Style.CLASSIC, false);
             return null;
         });
         LogViewer a = viewer(LogsiftContext.of(dir.resolve("program-a")), other, new LogViewerHost() {});

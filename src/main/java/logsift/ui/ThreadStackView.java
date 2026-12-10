@@ -140,7 +140,7 @@ final class ThreadStackView extends JEditorPane {
             for (JThread.Note n : f.notes()) {
                 Color c = switch (n.kind()) {
                     case WAITING_TO_LOCK, WAITING_TO_RELOCK -> stateColor(JThread.State.BLOCKED);
-                    case PARKING, WAITING_ON -> new Color(0xD97706);
+                    case PARKING, WAITING_ON -> Theme.color("Logsift.level.warn", 0xD97706);
                     default -> Theme.marker();
                 };
                 sb.append("    <span style='color:").append(hex(c)).append("'>- ").append(n.kind().text).append(' ')
@@ -173,13 +173,12 @@ final class ThreadStackView extends JEditorPane {
 
     /** Green running, red blocked, amber/gray waiting. */
     static Color stateColor(JThread.State s) {
-        boolean dark = Theme.isDark();
         return switch (s) {
-            case RUNNABLE -> dark ? new Color(0x4ADE80) : new Color(0x16A34A);
-            case BLOCKED -> dark ? new Color(0xF87171) : new Color(0xDC2626);
-            case WAITING -> dark ? new Color(0x94A3B8) : new Color(0x64748B);
-            case TIMED_WAITING -> dark ? new Color(0x7DD3FC) : new Color(0x0284C7);
-            default -> dark ? new Color(0x71717A) : new Color(0xA1A1AA);
+            case RUNNABLE -> Theme.color("Logsift.ok", 0x16A34A, 0x4ADE80);
+            case BLOCKED -> Theme.color("Logsift.level.error", 0xDC2626, 0xF87171);
+            case WAITING -> Theme.color("Logsift.thread.waiting", 0x64748B, 0x94A3B8);
+            case TIMED_WAITING -> Theme.color("Logsift.thread.timedWaiting", 0x0284C7, 0x7DD3FC);
+            default -> Theme.color("Logsift.faint", 0xA1A1AA, 0x71717A);
         };
     }
 

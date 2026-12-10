@@ -169,6 +169,7 @@ jobs:
                 ./gradlew --no-daemon -q distZip -PanyPlatform
                 unzip -l "build/distributions/logsift-$VERSION.zip" > build/any-zip.txt
                 grep -q 'lib/duckdb_jdbc-[0-9.]*\.jar' build/any-zip.txt
+                grep -q "lib/logsift-theme-$VERSION.jar" build/any-zip.txt
                 if grep -q 'copilot-sdk-runtime' build/any-zip.txt; then echo "the any-java21 zip has a Copilot runtime"; exit 1; fi
                 cp "build/distributions/logsift-$VERSION.zip" "dist/Logsift-$LABEL-any-java21.zip"
               fi

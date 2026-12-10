@@ -83,7 +83,7 @@ final class Notifier {
         p.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 4, 0, 0, accent),
                 BorderFactory.createEmptyBorder(10, 12, 10, 14)));
-        p.setBackground(Theme.pick(new Color(0xFFFFFF), new Color(0x2B2D31)));
+        p.setBackground(Theme.color("Logsift.popup.background", 0xFFFFFF, 0x2B2D31));
         JLabel t = new JLabel(title, new FilterPanel.BellIcon(true), JLabel.LEFT);
         t.setFont(t.getFont().deriveFont(Font.BOLD));
         JLabel m = new JLabel("<html><div style='width:320px'>" + escape(message)

@@ -299,7 +299,7 @@ final class FlameGraph extends JComponent implements Scrollable {
     private void frame(Graphics2D g, FontMetrics fm, Profile.Node n, double x, int y, double w, boolean dim) {
         int ix = (int) Math.round(x);
         int iw = Math.max(1, (int) Math.round(x + w) - ix - 1);
-        Color c = matches(n) ? (Theme.isDark() ? new Color(0xC2185B) : new Color(0xEE7AE9))
+        Color c = matches(n) ? Theme.color("Logsift.flame.match", 0xEE7AE9, 0xC2185B)
                 : baseline != null && n != profile.root() ? diffColor(change(n)) : color(n);
         if (dim) {
             c = new Color(c.getRed(), c.getGreen(), c.getBlue(), 120);
@@ -317,7 +317,7 @@ final class FlameGraph extends JComponent implements Scrollable {
                 }
                 label = label.length() <= 2 ? "" : label + "…";
             }
-            g.setColor(Theme.isDark() ? new Color(0xF4F4F5) : new Color(0x1F1F1F));
+            g.setColor(Theme.color("Logsift.flame.text", 0x1F1F1F, 0xF4F4F5));
             g.drawString(label, ix + 3, y + ROW - 5);
         }
     }
@@ -339,17 +339,16 @@ final class FlameGraph extends JComponent implements Scrollable {
 
     /** Red: a bigger share than before, blue: smaller, gray: about the same. */
     private static Color diffColor(double points) {
-        boolean dark = Theme.isDark();
-        Color same = dark ? new Color(0x52565C) : new Color(0xE1E4E8);
+        Color same = Theme.color("Logsift.flame.same", 0xE1E4E8, 0x52565C);
+        Color more = Theme.color("Logsift.flame.more", 0xF87171, 0xB91C1C);
         if (Double.isNaN(points)) {
-            return dark ? new Color(0xB91C1C) : new Color(0xF87171);
+            return more;
         }
         double f = Math.min(1, Math.abs(points) / 5.0); // 5 points or more: the full color
         if (Math.abs(points) < 0.2) {
             return same;
         }
-        Color to = points > 0 ? (dark ? new Color(0xB91C1C) : new Color(0xF87171))
-                : (dark ? new Color(0x1D4ED8) : new Color(0x60A5FA));
+        Color to = points > 0 ? more : Theme.color("Logsift.flame.less", 0x60A5FA, 0x1D4ED8);
         return new Color((int) (same.getRed() + (to.getRed() - same.getRed()) * f),
                 (int) (same.getGreen() + (to.getGreen() - same.getGreen()) * f),
                 (int) (same.getBlue() + (to.getBlue() - same.getBlue()) * f));
@@ -359,6 +358,19 @@ final class FlameGraph extends JComponent implements Scrollable {
         int h = Math.abs(n.name().hashCode());
         int v = h % 40; // a little variety between neighbours
         boolean dark = Theme.isDark();
+        String kind = switch (n.kind()) {
+            case JAVA, C1, INTERPRETED -> isJdk(n.name()) ? "jdk" : "java";
+            case INLINED -> "inlined";
+            case NATIVE -> "native";
+            case KERNEL -> "kernel";
+            case THREAD -> "thread";
+        };
+        Color look = javax.swing.UIManager.getColor("Logsift.flame." + kind);
+        if (look != null) { // Logsift's look: calm shades, a little variety between neighbours
+            int d = n.kind() == Profile.Kind.THREAD ? 0 : v / 4;
+            return new Color(Math.min(255, look.getRed() + d), Math.min(255, look.getGreen() + d),
+                    Math.min(255, look.getBlue() + d));
+        }
         return switch (n.kind()) {
             case JAVA, C1, INTERPRETED -> isJdk(n.name())
                     ? (dark ? new Color(0x2E5E3E + v * 0x010101) : new Color(0xA8D8A8 + v / 4 * 0x010101))

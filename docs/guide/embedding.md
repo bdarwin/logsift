@@ -145,6 +145,7 @@ All of `lib` on the class path is simplest. If you keep it small:
 |---|---|
 | `logsift-<version>.jar`, `logsift-heap-<version>.jar` | Logsift itself |
 | `flatlaf`, `flatlaf-extras`, `jsvg` | The viewer's icons. FlatLaf is *not* installed as your look and feel |
+| `logsift-theme-<version>.jar`, `flatlaf-fonts-inter`, `flatlaf-fonts-jetbrains-mono` | Logsift's look, a FlatLaf theme. Logsift's window uses it; the viewer doesn't install it, and your program can: see [Logsift's look in your own program](theme.md) |
 | `quackjvm-core`, `quackjvm-agent` | Logsift's table and SQL helpers (the viewer won't open a log without them) |
 | `duckdb_jdbc` | The **Query** tab and the tools' SQL. Without it, the rest works. The *any Java* zip's has it for every system |
 | `jsch` | The tools' SSH (heap dumps and JVMs on servers) |
@@ -249,6 +250,8 @@ LogViewerHost host = new LogViewerHost() {
 The viewer paints with your program's look and feel; it never sets one. It is tested under FlatLaf (light and dark) and under Swing's own Metal. Under a look other than FlatLaf, a few FlatLaf touches fall back to plain Swing: buttons have that look's borders, and the find box has no recent-searches button inside it (**↑** and **↓** in the box still step through recent searches).
 
 The log's own colours follow the look: dark under FlatLaf's dark themes and under any look whose panels are dark. If your program knows better, say so with `LogViewer.setDarkMode(() -> myTheme.isDark())`, and call `LogViewer.themeChanged()` after switching themes without switching the look and feel. Like the look and feel, this holds for the whole program.
+
+**Its colours are keys you can set.** The viewer takes each colour from a `Logsift.*` key of the look (`Logsift.log.background`, `Logsift.level.error`, `Logsift.selection`, `Logsift.match`, …); a key your look doesn't set gets Logsift's Classic colour, light or dark. So in your own look it looks as it always did, and you can change any of its colours with `UIManager.put("Logsift.log.background", new ColorUIResource(0x101418))` (then `LogViewer.themeChanged()`). Or use Logsift's own look, a FlatLaf theme in `logsift-theme-<version>.jar`, which sets them all: `LogsiftTheme.install(dark)`. The keys, and how to use the theme, are in [Logsift's look in your own program](theme.md). The viewer never installs it by itself.
 
 ## Logsift's tools on the same logs
 

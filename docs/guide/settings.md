@@ -12,11 +12,12 @@ description: Every Logsift setting with its default, log formats, source folders
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Font** and size | Automatic (the first installed of JetBrains Mono, Cascadia Mono, Consolas, Menlo, SF Mono, DejaVu Sans Mono, Liberation Mono, Ubuntu Mono), 13 | The font of logs. Ctrl+= / Ctrl+- also change the size |
+| **Font** and size | Automatic: in the Logsift look, JetBrains Mono 12 (it comes with Logsift); in Classic, the first installed of JetBrains Mono, Cascadia Mono, Consolas, Menlo, SF Mono, DejaVu Sans Mono, Liberation Mono, Ubuntu Mono, 13 | The font of logs. A font or size you choose stays whatever the look. Ctrl+= / Ctrl+- also change the size |
 | **Tab width** | 4 | How wide a tab character is |
 | **Stripe every other line** | on | A faint stripe on every other line (also View → Line Stripes) |
 | **Show the timeline** | on | The [timeline](timeline.md) above logs |
-| **Dark mode** | off | Also View → Dark Mode |
+| **Look** | Logsift | **Logsift**: a quiet look, near black in dark mode, with thin lines instead of boxes, the Inter font for the window and JetBrains Mono for logs (both come with Logsift, so they look the same on every computer). Colors keep one meaning each: red is errors, amber warnings, green fine, and violet is only the [assistant](assistant.md) and what it wrote. **Classic**: the look of Logsift 1.5 and before. Switching applies at once to every open window. To use the Logsift look in a program of your own, see [Logsift's look in your own program](theme.md) |
+| **Dark mode** | off | Light or dark, in either look. Also View → Dark Mode |
 | **Text that isn't UTF-8** | Windows-1252 | How to read files that aren't UTF-8 or UTF-16 (Latin-1, Cyrillic, Shift_JIS, EUC-JP, GB18030, Big5, EUC-KR, KOI8-R…). View → Encoding changes it for one file |
 | **Check files for changes** | Twice a second | Less often uses less power with many open files, or files on network drives |
 | **Two files dropped** | Ask each time | Two files dropped on the window: ask, compare them, or open each in its own tab |

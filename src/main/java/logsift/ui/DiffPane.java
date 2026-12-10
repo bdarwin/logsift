@@ -196,24 +196,24 @@ final class DiffPane extends JComponent implements Scrollable {
     static Color background(Kind k, boolean words) {
         return switch (k) {
             case SAME -> Theme.background();
-            case ADDED -> words ? Theme.pick(new Color(0xB3E6C0), new Color(0x2F5A3A))
-                    : Theme.pick(new Color(0xE3F6E8), new Color(0x22362A));
-            case REMOVED -> words ? Theme.pick(new Color(0xD6D9DE), new Color(0x4A4D52))
-                    : Theme.pick(new Color(0xEDEEF1), new Color(0x2E3034));
-            case CHANGED -> words ? Theme.pick(new Color(0xBCD2FB), new Color(0x2F4670))
-                    : Theme.pick(new Color(0xE3ECFD), new Color(0x252F45));
-            case CONFLICT -> words ? Theme.pick(new Color(0xF7B9B9), new Color(0x6A2E2E))
-                    : Theme.pick(new Color(0xFDE2E2), new Color(0x3D2525));
-            case FILLER -> Theme.pick(new Color(0xF4F5F7), new Color(0x26282B));
+            case ADDED -> words ? Theme.color("Logsift.diff.added.words", 0xB3E6C0, 0x2F5A3A)
+                    : Theme.color("Logsift.diff.added.row", 0xE3F6E8, 0x22362A);
+            case REMOVED -> words ? Theme.color("Logsift.diff.removed.words", 0xD6D9DE, 0x4A4D52)
+                    : Theme.color("Logsift.diff.removed.row", 0xEDEEF1, 0x2E3034);
+            case CHANGED -> words ? Theme.color("Logsift.diff.changed.words", 0xBCD2FB, 0x2F4670)
+                    : Theme.color("Logsift.diff.changed.row", 0xE3ECFD, 0x252F45);
+            case CONFLICT -> words ? Theme.color("Logsift.diff.conflict.words", 0xF7B9B9, 0x6A2E2E)
+                    : Theme.color("Logsift.diff.conflict.row", 0xFDE2E2, 0x3D2525);
+            case FILLER -> Theme.color("Logsift.diff.filler", 0xF4F5F7, 0x26282B);
         };
     }
 
     static Color edge(Kind k) {
         return switch (k) {
-            case ADDED -> Theme.pick(new Color(0x7FCF95), new Color(0x3E7A50));
-            case REMOVED -> Theme.pick(new Color(0xB9BDC4), new Color(0x5A5E64));
-            case CHANGED -> Theme.pick(new Color(0x8FB2F2), new Color(0x4A6AA8));
-            case CONFLICT -> Theme.pick(new Color(0xE58A8A), new Color(0x9A4444));
+            case ADDED -> Theme.color("Logsift.diff.added.edge", 0x7FCF95, 0x3E7A50);
+            case REMOVED -> Theme.color("Logsift.diff.removed.edge", 0xB9BDC4, 0x5A5E64);
+            case CHANGED -> Theme.color("Logsift.diff.changed.edge", 0x8FB2F2, 0x4A6AA8);
+            case CONFLICT -> Theme.color("Logsift.diff.conflict.edge", 0xE58A8A, 0x9A4444);
             default -> Theme.background();
         };
     }
@@ -248,7 +248,7 @@ final class DiffPane extends JComponent implements Scrollable {
             g.fillRect(gw, y, Math.max(getWidth(), clip.x + clip.width) - gw, rh);
             if (text == null && k != Kind.SAME) {
                 // an empty row: faint diagonal lines, like a gap
-                g.setColor(Theme.pick(new Color(0xE2E4E8), new Color(0x303236)));
+                g.setColor(Theme.color("Logsift.diff.hatch", 0xE2E4E8, 0x303236));
                 Graphics2D h = (Graphics2D) g.create(gw, y, Math.max(getWidth(), clip.x + clip.width) - gw, rh);
                 for (int x = -rh; x < h.getClipBounds().width; x += 8) {
                     h.drawLine(x, rh, x + rh, 0);
@@ -282,7 +282,7 @@ final class DiffPane extends JComponent implements Scrollable {
                     }
                 }
                 if (!find.isEmpty()) {
-                    g.setColor(Theme.pick(new Color(0xFDE047), new Color(0x8A6D00)));
+                    g.setColor(Theme.color("Logsift.match", 0xFDE047, 0x8A6D00));
                     int n = find.length();
                     for (int i = 0; i + n <= text.length(); i++) {
                         if (text.regionMatches(true, i, find, 0, n)) {

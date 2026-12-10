@@ -376,7 +376,7 @@ final class MessagesPanel extends JPanel {
         protected void paintComponent(Graphics g) {
             g.setColor(getBackground());
             g.fillRect(0, 0, getWidth(), getHeight());
-            Color bar = Theme.pick(new Color(0xD6E2F5), new Color(0x2B3D5C));
+            Color bar = Theme.color("Logsift.bar", 0xD6E2F5, 0x2B3D5C);
             g.setColor(bar);
             g.fillRect(0, 3, (int) (getWidth() * fraction), getHeight() - 6);
             setOpaque(false);
@@ -386,6 +386,7 @@ final class MessagesPanel extends JPanel {
     }
 
     static final class LevelRenderer extends DefaultTableCellRenderer {
+        private static final Color WARN = Theme.color("Logsift.level.warn", 0xC27C00);
         @Override
         public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean focus,
                                                        int row, int col) {
@@ -395,7 +396,7 @@ final class MessagesPanel extends JPanel {
             if (!sel) {
                 setForeground(switch (l) {
                     case "ERROR", "FATAL" -> Theme.errorMark();
-                    case "WARN" -> new Color(0xC27C00);
+                    case "WARN" -> WARN;
                     default -> Theme.gutterForeground();
                 });
             }
@@ -409,7 +410,8 @@ final class MessagesPanel extends JPanel {
         public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean focus,
                                                        int row, int col) {
             String text = String.valueOf(v).replace("&", "&amp;").replace("<", "&lt;")
-                    .replace("&lt;*>", "<span style='color:#8A8F98'>∗</span>");
+                    .replace("&lt;*>", "<span style='color:" + Theme.hex(Theme.color("Logsift.faint", 0x8A8F98)) + "'>"
+                            + Theme.glyphs("∗", Theme.monoFont(12)) + "</span>");
             super.getTableCellRendererComponent(t, "<html><nobr>" + text + "</nobr></html>", sel,
                     focus, row, col);
             setFont(Theme.monoFont(t.getFont().getSize2D()));

@@ -73,7 +73,7 @@ final class RequestPanel extends JPanel {
         String message(String line);
     }
 
-    private static final Color AMBER = new Color(0xD97706);
+    private static final Color AMBER = Theme.color("Logsift.level.warn", 0xD97706);
 
     private final Host host;
     private final JLabel title = new JLabel("Follow a request");

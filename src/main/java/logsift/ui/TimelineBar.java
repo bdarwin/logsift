@@ -268,7 +268,7 @@ final class TimelineBar extends JComponent {
             int plotH = hgt - AXIS - plotTop - 2;
             int base = plotTop + plotH;
             double bw = (double) plotWidth() / h.buckets;
-            Color volume = Theme.pick(new Color(0xB4C3DA), new Color(0x46526A));
+            Color volume = Theme.color("Logsift.timeline.volume", 0xB4C3DA, 0x46526A);
             for (int b = 0; b < h.buckets; b++) {
                 int x = PAD + (int) (b * bw);
                 int bwPx = Math.max(1, (int) ((b + 1) * bw) - (int) (b * bw) - 1);
@@ -302,7 +302,7 @@ final class TimelineBar extends JComponent {
                 g.setColor(accent);
                 g.drawLine(x0, 0, x0, base);
                 g.drawLine(x1, 0, x1, base);
-                String label = format(range[0], h, true) + " – " + format(range[1], h, false) + "  ✕";
+                String label = format(range[0], h, true) + " – " + format(range[1], h, false) + Theme.glyphs("  ✕", g.getFont());
                 Font f = getFont().deriveFont(Font.BOLD, getFont().getSize2D() - 1);
                 g.setFont(f);
                 FontMetrics fm = g.getFontMetrics();
@@ -312,7 +312,7 @@ final class TimelineBar extends JComponent {
                 g.fillRoundRect(lx, 2, lw, fm.getHeight() + 2, 8, 8);
                 g.setColor(Color.WHITE);
                 g.drawString(label, lx + 5, 2 + fm.getAscent() + 1);
-                int xw = fm.stringWidth("✕");
+                int xw = fm.stringWidth(Theme.glyphs("✕", g.getFont()));
                 clearBox = new Rectangle(lx + lw - xw - 10, 0, xw + 10, fm.getHeight() + 6);
             }
             // drag preview

@@ -50,6 +50,7 @@ New to Logsift? Start with [Opening logs](opening-logs.md) and [The log view](lo
 | [Assistant](assistant.md) | Asking GitHub Copilot or Claude Code about the open logs and your services' logs, in its own tab: clickable lines, models and credits, what it's told, every chat kept and searchable, and an audit of what went wrong |
 | [Coding agents](agents.md) | Letting GitHub Copilot, Claude Code and other agents ask Logsift about your logs; what is masked |
 | [Logsift in your own program](embedding.md) | Logsift's log viewer as a Swing component in a Java program of your own: its context, actions and shortcuts, what it asks of your program, look and feel, and Logsift's tools on the same logs |
+| [Logsift's look in your own program](theme.md) | Logsift's look as a FlatLaf theme for any Swing program: the jar, one line to set it up, light and dark, its color keys, and changing them |
 | [Keyboard shortcuts](shortcuts.md) | All the keys, by area |
 | [Troubleshooting and FAQ](troubleshooting.md) | Messages you may see, and what to do |
 
@@ -62,4 +63,6 @@ Most views share a few colours:
 - <span class="sw" style="background:#16A34A"></span> **green** means fine.
 - <span class="sw" style="background:#2563EB"></span> **blue** or <span class="sw" style="background:#9CA3AF"></span> **gray** means for information only. Gray text in a log means lines your filters leave out, or lines shown only for context.
 
-Each page lists the exact colours of its view. Where dark mode uses other shades, the page says so.
+- <span class="sw" style="background:#6E56F8"></span> **violet**, in the Logsift look (**Settings → General → Look**), means the [assistant](assistant.md): what a model wrote or did. Nothing else is violet there, and errors are marked by a thin red tick at the left of the line and the level in red, rather than a tinted line.
+
+Each page lists the exact colours of its view, in the Classic look. The Logsift look uses the same meanings in quieter shades of its own. Where dark mode uses other shades, the page says so.

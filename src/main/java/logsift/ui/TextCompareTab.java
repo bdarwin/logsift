@@ -362,7 +362,7 @@ final class TextCompareTab extends JPanel {
         for (int s = 0; s < 2; s++) {
             JPanel p = new JPanel(new BorderLayout(6, 0));
             p.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 3, 0, 0, s == 0 ? new Color(0xDC2626) : new Color(0x16A34A)),
+                    BorderFactory.createMatteBorder(0, 3, 0, 0, s == 0 ? Theme.color("Logsift.diff.left", 0xDC2626) : Theme.color("Logsift.diff.right", 0x16A34A)),
                     BorderFactory.createEmptyBorder(1, 6, 1, 4)));
             names[s].setFont(names[s].getFont().deriveFont(Font.BOLD));
             infos[s].setForeground(Theme.uiColor("Label.disabledForeground", Color.GRAY));
@@ -675,7 +675,7 @@ final class TextCompareTab extends JPanel {
             public String text(int row) {
                 int r = shown[row];
                 if (r < 0) {
-                    return side == 0 ? String.format(Locale.ROOT, "⋯ %,d unchanged lines (click to show them)",
+                    return side == 0 ? String.format(Locale.ROOT, Theme.glyphs("⋯ %,d unchanged lines (click to show them)", getFont()),
                             -r - 1) : "";
                 }
                 int line = line(row);
@@ -1204,7 +1204,7 @@ final class TextCompareTab extends JPanel {
                             g.setColor(DiffPane.edge(band));
                             g.fillRoundRect(x - 3, y + 1, fm.stringWidth(a) + 6, rh - 2, 6, 6);
                         }
-                        g.setColor(hot ? Color.WHITE : Theme.pick(new Color(0x3B5BA5), new Color(0x9DB7F0)));
+                        g.setColor(hot ? Color.WHITE : Theme.color("Logsift.diff.link", 0x3B5BA5, 0x9DB7F0));
                         g.drawString(a, x, y + fm.getAscent() + 1);
                     }
                 }

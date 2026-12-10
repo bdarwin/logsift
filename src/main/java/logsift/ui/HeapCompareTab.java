@@ -188,7 +188,7 @@ final class HeapCompareTab extends JPanel {
         // wrapped: a message about disk space names a folder and can be long
         loadingText.setText("<html><div style='width:420px'>" + text.replace("&", "&amp;").replace("<", "&lt;")
                 + "</div></html>");
-        loadingText.setForeground(new Color(0xDC2626));
+        loadingText.setForeground(Theme.color("Logsift.level.error", 0xDC2626));
         bar.setVisible(false);
         status = text;
         changed.run();
@@ -285,7 +285,7 @@ final class HeapCompareTab extends JPanel {
 
     private JPanel card(HeapDiff.Place p) {
         JPanel c = new JPanel(new BorderLayout(0, 6));
-        c.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 4, 0, 0, new Color(0xDC2626)),
+        c.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 4, 0, 0, Theme.color("Logsift.level.error", 0xDC2626)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 6)));
         c.setAlignmentX(LEFT_ALIGNMENT);
         String what = HeapFindings.shorten(p.after());

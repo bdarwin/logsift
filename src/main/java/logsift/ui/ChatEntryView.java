@@ -392,7 +392,7 @@ final class ChatEntryView extends JPanel {
             t.setLineWrap(true);
             t.setWrapStyleWord(false);
             t.setFont(Theme.monoFont(getFont().getSize2D() - 1f));
-            t.setBackground(Theme.pick(new Color(0xF2F3F5), new Color(0x2B2D30)));
+            t.setBackground(Theme.color("Logsift.chat.codeBackground", 0xF2F3F5, 0x2B2D30));
             t.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
             toolDetails.add(t, BorderLayout.CENTER);
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
@@ -548,9 +548,9 @@ final class ChatEntryView extends JPanel {
     @Override
     protected void paintComponent(Graphics g0) {
         Color fill = switch (m.kind()) {
-            case USER -> Theme.pick(new Color(0xEEF3FB), new Color(0x2A3240));
-            case ERROR -> Theme.pick(new Color(0xFDECEC), new Color(0x3F2A2A));
-            case TOOL -> Theme.pick(new Color(0xF6F7F8), new Color(0x26282B));
+            case USER -> Theme.color("Logsift.chat.user", 0xEEF3FB, 0x2A3240);
+            case ERROR -> Theme.color("Logsift.chat.error", 0xFDECEC, 0x3F2A2A);
+            case TOOL -> Theme.color("Logsift.chat.tool", 0xF6F7F8, 0x26282B);
             default -> null;
         };
         if (marked) {
@@ -560,10 +560,17 @@ final class ChatEntryView extends JPanel {
             Graphics2D g = (Graphics2D) g0.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(fill);
-            g.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+            int arc = javax.swing.UIManager.getInt("Logsift.chat.arc") > 0 ? javax.swing.UIManager.getInt("Logsift.chat.arc") : 10;
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
             if (m.kind() == ChatMessage.Kind.TOOL && !marked) {
-                g.setColor(ChatColors.tool(m.tool()).color()); // the tool's color down its edge
-                g.fillRoundRect(0, 3, 3, getHeight() - 6, 3, 3);
+                // the tool's color down its edge (Logsift's look: a thin violet trail)
+                g.setColor(ChatColors.trail(ChatColors.tool(m.tool()).color()));
+                int edge = javax.swing.UIManager.getInt("Logsift.chat.trailWidth") > 0 ? javax.swing.UIManager.getInt("Logsift.chat.trailWidth") : 3;
+                if (edge == 3) {
+                    g.fillRoundRect(0, 3, 3, getHeight() - 6, 3, 3);
+                } else {
+                    g.fillRect(0, 0, edge, getHeight());
+                }
             }
             g.dispose();
         }

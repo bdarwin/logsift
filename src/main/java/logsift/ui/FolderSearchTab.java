@@ -103,7 +103,7 @@ final class FolderSearchTab extends JPanel {
         results.setSource(new Rows());
         results.setHighlightRules(List.of(
                 new HighlightRule("More", Pattern.compile("^ {3}… "),
-                        new Color(0x8A8F98), null, new Color(0x7C828A), null)));
+                        Theme.color("Logsift.rule.debug.foreground", 0x8A8F98), null, Theme.color("Logsift.rule.debug.foreground", 0x7C828A), null)));
         results.addListener(new LogView.Listener() {
             @Override
             public void foldToggled(LogView view, int row) {

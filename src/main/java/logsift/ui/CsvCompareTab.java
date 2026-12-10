@@ -322,7 +322,7 @@ final class CsvCompareTab extends JPanel {
     private JComponent fileBox(int side) {
         JPanel p = new JPanel(new BorderLayout(6, 0));
         p.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 3, 0, 0, side == 0 ? new Color(0xDC2626) : new Color(0x16A34A)),
+                BorderFactory.createMatteBorder(0, 3, 0, 0, side == 0 ? Theme.color("Logsift.diff.left", 0xDC2626) : Theme.color("Logsift.diff.right", 0x16A34A)),
                 BorderFactory.createEmptyBorder(1, 6, 1, 4)));
         fileName[side].setFont(fileName[side].getFont().deriveFont(Font.BOLD));
         fileInfo[side].setForeground(Theme.uiColor("Label.disabledForeground", Color.GRAY));
@@ -2526,13 +2526,13 @@ final class CsvCompareTab extends JPanel {
             Color bg;
             boolean bold = false;
             if (!has && !(side == 0 && col == 0)) {
-                bg = Theme.pick(new Color(0xEEF0F3), new Color(0x2A2C30)); // not in this file
+                bg = Theme.color("Logsift.diff.missing", 0xEEF0F3, 0x2A2C30); // not in this file
             } else {
                 bg = switch (s) {
-                    case ADDED -> Theme.pick(new Color(0xECFDF3), new Color(0x1B2D21));
-                    case REMOVED -> Theme.pick(new Color(0xFEF2F2), new Color(0x33201F));
-                    case DUPLICATE -> Theme.pick(new Color(0xF5F3FF), new Color(0x2A2440));
-                    case CHANGED -> Theme.pick(new Color(0xFFFBEB), new Color(0x2B271B)); // the whole row, faintly
+                    case ADDED -> Theme.color("Logsift.diff.table.added", 0xECFDF3, 0x1B2D21);
+                    case REMOVED -> Theme.color("Logsift.diff.table.removed", 0xFEF2F2, 0x33201F);
+                    case DUPLICATE -> Theme.color("Logsift.diff.table.duplicate", 0xF5F3FF, 0x2A2440);
+                    case CHANGED -> Theme.color("Logsift.diff.table.changed", 0xFFFBEB, 0x2B271B); // the whole row, faintly
                     default -> row % 2 == 1 ? Theme.stripe() : Theme.background();
                 };
             }
@@ -2555,7 +2555,7 @@ final class CsvCompareTab extends JPanel {
                 if (model.notCompared.contains(pair)) {
                     fg = Theme.gutterForeground();
                 } else if (s == DiffStatus.CHANGED && r.isChanged(item, pair)) {
-                    bg = Theme.pick(new Color(0xFDE5A8), new Color(0x4A3A12));
+                    bg = Theme.color("Logsift.diff.table.changedCell", 0xFDE5A8, 0x4A3A12);
                     fg = side == 0 ? removedColor() : addedColor();
                     bold = true;
                 } else if (s == DiffStatus.ADDED) {
@@ -2602,19 +2602,19 @@ final class CsvCompareTab extends JPanel {
     }
 
     static Color addedColor() {
-        return Theme.pick(new Color(0x15803D), new Color(0x4ADE80));
+        return Theme.color("Logsift.diff.added.text", 0x15803D, 0x4ADE80);
     }
 
     static Color removedColor() {
-        return Theme.pick(new Color(0xB91C1C), new Color(0xF87171));
+        return Theme.color("Logsift.diff.removed.text", 0xB91C1C, 0xF87171);
     }
 
     static Color changedColor() {
-        return Theme.pick(new Color(0xB45309), new Color(0xFBBF24));
+        return Theme.color("Logsift.diff.changed.text", 0xB45309, 0xFBBF24);
     }
 
     static Color duplicateColor() {
-        return Theme.pick(new Color(0x7C3AED), new Color(0xC4B5FD));
+        return Theme.color("Logsift.diff.duplicate.text", 0x7C3AED, 0xC4B5FD);
     }
 
     private final class Renderer extends DefaultTableCellRenderer {
@@ -2638,10 +2638,10 @@ final class CsvCompareTab extends JPanel {
             boolean html = false;
             Color fg = null;
             Color bg = switch (s) {
-                case ADDED -> Theme.pick(new Color(0xECFDF3), new Color(0x1B2D21));
-                case REMOVED -> Theme.pick(new Color(0xFEF2F2), new Color(0x33201F));
-                case DUPLICATE -> Theme.pick(new Color(0xF5F3FF), new Color(0x2A2440));
-                case CHANGED -> Theme.pick(new Color(0xFFFBEB), new Color(0x2B271B));
+                case ADDED -> Theme.color("Logsift.diff.table.added", 0xECFDF3, 0x1B2D21);
+                case REMOVED -> Theme.color("Logsift.diff.table.removed", 0xFEF2F2, 0x33201F);
+                case DUPLICATE -> Theme.color("Logsift.diff.table.duplicate", 0xF5F3FF, 0x2A2440);
+                case CHANGED -> Theme.color("Logsift.diff.table.changed", 0xFFFBEB, 0x2B271B);
                 default -> row % 2 == 1 ? Theme.stripe() : Theme.background();
             };
             int align = SwingConstants.LEADING;
@@ -2665,7 +2665,7 @@ final class CsvCompareTab extends JPanel {
                     text = "<html><nobr><span style='color:" + hex(removedColor()) + "'><s>"
                             + esc(shortText(r.leftValue(item, pair))) + "</s></span> → <span style='color:"
                             + hex(addedColor()) + "'><b>" + esc(shortText(r.rightValue(item, pair))) + "</b></span></nobr></html>";
-                    bg = Theme.pick(new Color(0xFDE5A8), new Color(0x4A3A12));
+                    bg = Theme.color("Logsift.diff.table.changedCell", 0xFDE5A8, 0x4A3A12);
                 } else {
                     String a = r.leftRow(item) >= 0 ? r.leftValue(item, pair) : r.rightValue(item, pair);
                     text = shortText(a);

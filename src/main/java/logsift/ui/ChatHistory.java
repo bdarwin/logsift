@@ -183,7 +183,7 @@ final class ChatHistory extends JPanel {
     }
 
     static java.awt.Color sidebarBackground() {
-        return Theme.pick(new java.awt.Color(0xF5F5F7), new java.awt.Color(0x232427));
+        return Theme.color("Logsift.chat.sidebar", 0xF5F5F7, 0x232427);
     }
 
     /** Marks the chat shown (null: a new one). */

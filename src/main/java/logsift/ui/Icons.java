@@ -22,6 +22,13 @@ final class Icons {
             fg = UIManager.getColor("MenuItem.selectionForeground");
         } else if (c != null) {
             fg = c.getForeground();
+            // Logsift's look: a button's icon quieter than its text, until pointed at or on
+            Color quiet = UIManager.getColor("Logsift.icon");
+            if (quiet != null && c instanceof AbstractButton b && fg instanceof javax.swing.plaf.UIResource
+                    && b.isEnabled() && !b.getModel().isRollover() && !b.isSelected()
+                    && b.getClientProperty("FlatLaf.styleClass") == null) {
+                fg = quiet;
+            }
         }
         if (fg == null) {
             fg = UIManager.getColor("Label.foreground");

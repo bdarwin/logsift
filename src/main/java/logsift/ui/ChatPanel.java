@@ -185,7 +185,7 @@ final class ChatPanel extends JPanel {
         this.store = service.store();
         setPreferredSize(new Dimension(420, 600));
         setMinimumSize(new Dimension(280, 200));
-        setBackground(Theme.background());
+        setBackground(Theme.color("Logsift.panel", Theme.background()));
 
         transcript = new ChatTranscript(store, new ChatTranscript.Actions() {
             @Override
@@ -692,6 +692,7 @@ final class ChatPanel extends JPanel {
             }
         };
         input.setMargin(new java.awt.Insets(6, 8, 6, 8));
+        sp.putClientProperty("FlatLaf.styleClass", "aiBox"); // Logsift's look: the ask box's violet edge
         above.add(grip(sp), 0); // the handle, above the question and the chips
         input.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             private void grow() {
@@ -731,6 +732,7 @@ final class ChatPanel extends JPanel {
         left.add(effort);
         bottom.add(left, BorderLayout.CENTER);
         send.setToolTipText("Ask (Enter). Shift+Enter: a new line");
+        send.putClientProperty("FlatLaf.styleClass", "aiSend");
         send.addActionListener(e -> sendOrStop());
         bottom.add(send, BorderLayout.EAST);
         c.add(bottom, BorderLayout.SOUTH);
@@ -1704,7 +1706,7 @@ final class ChatPanel extends JPanel {
             protected void paintComponent(java.awt.Graphics g0) {
                 java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
                 g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(Theme.pick(new Color(0xE8EDF5), new Color(0x33383F)));
+                g.setColor(Theme.color("Logsift.chip.background", 0xE8EDF5, 0x33383F));
                 g.fillRoundRect(0, 0, getWidth(), getHeight(), getHeight(), getHeight());
                 g.dispose();
             }

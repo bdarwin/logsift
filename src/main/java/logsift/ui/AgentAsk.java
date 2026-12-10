@@ -47,7 +47,7 @@ final class AgentAsk extends JDialog {
         setName("agentAsk");
         JPanel p = new JPanel(new BorderLayout(12, 10));
         p.setBorder(BorderFactory.createEmptyBorder(16, 16, 12, 16));
-        JLabel icon = new JLabel(Icons.of("circle-alert", Theme.pick(new Color(0xD97706), new Color(0xFBBF24)), 24));
+        JLabel icon = new JLabel(Icons.of("circle-alert", Theme.color("Logsift.level.warn", 0xD97706, 0xFBBF24), 24));
         icon.setVerticalAlignment(JLabel.TOP);
         p.add(icon, BorderLayout.WEST);
         JLabel text = new JLabel("<html><div style='width:380px'><b>" + esc(who) + " wants to " + esc(what) + ".</b>"

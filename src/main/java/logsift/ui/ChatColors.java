@@ -12,20 +12,25 @@ final class ChatColors {
 
     /** The assistant's own color: its sparkles, headings, the chat chosen. */
     static Color accent() {
-        return Theme.pick(new Color(0x7C3AED), new Color(0xA78BFA));
+        return Theme.color("Logsift.ai", 0x7C3AED, 0xA78BFA);
     }
 
     /** A pale wash of the accent (a table's header, the chosen chat). */
     static Color accentWash() {
-        return Theme.pick(new Color(0xF1ECFE), new Color(0x2F2A44));
+        return Theme.color("Logsift.ai.wash", 0xF1ECFE, 0x2F2A44);
     }
 
     static Color ok() {
-        return Theme.pick(new Color(0x16A34A), new Color(0x4ADE80));
+        return Theme.color("Logsift.ok", 0x16A34A, 0x4ADE80);
     }
 
     static Color code() {
-        return Theme.pick(new Color(0xB4235A), new Color(0xF38BA8));
+        return Theme.color("Logsift.chat.code", 0xB4235A, 0xF38BA8);
+    }
+
+    /** A tool step's edge: its tool's color, in Logsift's look a thin violet trail. */
+    static Color trail(Color tool) {
+        return Theme.color("Logsift.ai.trail", tool);
     }
 
     /** What a tool looks like: its icon and color. */
@@ -34,22 +39,22 @@ final class ChatColors {
     static Look tool(String name) {
         String n = name == null ? "" : name;
         if (n.startsWith("search")) {
-            return new Look("search", Theme.pick(new Color(0x2F6FDB), new Color(0x6CA4F8)));
+            return new Look("search", Theme.color("Logsift.ai.text", 0x2F6FDB, 0x6CA4F8));
         }
         return switch (n) {
-            case "read_lines" -> new Look("file-text", Theme.pick(new Color(0x0E9384), new Color(0x3CCBB4)));
+            case "read_lines" -> new Look("file-text", Theme.color("Logsift.ai.text", 0x0E9384, 0x3CCBB4));
             case "query", "query_examples" -> new Look("braces", accent());
-            case "insights", "analyze_gc" -> new Look("lightbulb", Theme.pick(new Color(0xD97706), new Color(0xFBBF24)));
-            case "exceptions", "analyze_crash", "crash_modules", "crash_threads" -> new Look("bug", Theme.pick(new Color(0xDC2626), new Color(0xF87171)));
+            case "insights", "analyze_gc" -> new Look("lightbulb", Theme.color("Logsift.ai.text", 0xD97706, 0xFBBF24));
+            case "exceptions", "analyze_crash", "crash_modules", "crash_threads" -> new Look("bug", Theme.color("Logsift.ai.text", 0xDC2626, 0xF87171));
             case "list_logs", "list_open", "open_log" ->
-                    new Look("folder-search", Theme.pick(new Color(0xEA580C), new Color(0xFB923C)));
+                    new Look("folder-search", Theme.color("Logsift.ai.text", 0xEA580C, 0xFB923C));
             case "metrics", "top_messages", "pivot" ->
-                    new Look("chart-column", Theme.pick(new Color(0x0284C7), new Color(0x38BDF8)));
-            case "follow_request", "merge_logs", "compare_logs", "compare_files", "compare_folders" -> new Look("route", Theme.pick(new Color(0xDB2777), new Color(0xF472B6)));
-            case "analyze_profile" -> new Look("flame", Theme.pick(new Color(0xE8590C), new Color(0xFF8A4C)));
-            case "list_jvms", "thread_dump", "analyze_threads" -> new Look("cpu", Theme.pick(new Color(0x4F46E5), new Color(0x818CF8)));
+                    new Look("chart-column", Theme.color("Logsift.ai.text", 0x0284C7, 0x38BDF8));
+            case "follow_request", "merge_logs", "compare_logs", "compare_files", "compare_folders" -> new Look("route", Theme.color("Logsift.ai.text", 0xDB2777, 0xF472B6));
+            case "analyze_profile" -> new Look("flame", Theme.color("Logsift.ai.text", 0xE8590C, 0xFF8A4C));
+            case "list_jvms", "thread_dump", "analyze_threads" -> new Look("cpu", Theme.color("Logsift.ai.text", 0x4F46E5, 0x818CF8));
             case "heap_histogram", "analyze_heap_dump", "heap_why_alive", "heap_objects", "heap_waste", "heap_classes",
-                 "heap_map" -> new Look("memory-stick", Theme.pick(new Color(0x4F46E5), new Color(0x818CF8)));
+                 "heap_map" -> new Look("memory-stick", Theme.color("Logsift.ai.text", 0x4F46E5, 0x818CF8));
             default -> new Look("wrench", Theme.dimmedForeground());
         };
     }
@@ -64,6 +69,6 @@ final class ChatColors {
                 {new Color(0xDB2777), new Color(0xF472B6)},
         };
         Color[] p = c[Math.floorMod(i, c.length)];
-        return Theme.pick(p[0], p[1]);
+        return Theme.color("Logsift.ai", p[0], p[1]);
     }
 }

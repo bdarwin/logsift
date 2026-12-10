@@ -459,8 +459,8 @@ public final class LogView extends JPanel {
      * than the look's, with a darker thumb (in light and dark mode) that is never a sliver.
      */
     private void styleBars() {
-        String thumb = Theme.isDark() ? "#62666d" : "#a3a7ad";
-        String hover = Theme.isDark() ? "#7b8088" : "#878b92";
+        String thumb = Theme.hex(Theme.color("Logsift.log.scrollThumb", 0xA3A7AD, 0x62666D));
+        String hover = Theme.hex(Theme.color("Logsift.log.scrollThumbHover", 0x878B92, 0x7B8088));
         String style = "width: 13; minimumThumbSize: 40,40; thumbInsets: 2,2,2,2; thumbArc: 999; thumb: " + thumb
                 + "; hoverThumbColor: " + hover + "; pressedThumbColor: " + hover;
         hbar.putClientProperty("FlatLaf.style", style);
@@ -978,6 +978,10 @@ public final class LogView extends JPanel {
         final int[] cellStarts;
         boolean pending; // not read from disk yet: drawn as a gray bar
         int textBase; // columns view: where the message cell starts in the raw line
+        // Logsift's look: an error or warning's tick in the gutter, and where its level word is
+        Color tick;
+        int levelStart = -1;
+        int levelEnd;
 
         /** Columns view: where cell {@code col} starts in the raw line (searched for if unknown). */
         int startOf(int col) {
@@ -2253,6 +2257,8 @@ public final class LogView extends JPanel {
             int[] sel = anySel ? selectionBounds() : null;
             boolean focused = isFocusOwner();
             Color selColor = focused ? Theme.selection() : Theme.selectionInactive();
+            Color textSel = focused ? Theme.textSelection() : Theme.selectionInactive();
+            boolean ticks = Theme.flag("Logsift.log.ticks");
             int firstCol = hOffset / charWidth;
             int visibleCols = (w - gutter) / charWidth + 2;
             int newMaxCols = maxColumns;
@@ -2285,12 +2291,17 @@ public final class LogView extends JPanel {
                 boolean dim = source.dimmed(l.row) || layout != null && l.cells == null && !l.pending
                         && layout.format().isSkipped(l.raw);
                 int hit = dim ? -1 : ruleOf(l.raw, rm);
+                l.tick = null;
+                l.levelStart = -1;
                 if (hit >= 0) {
                     HighlightRule rule = rules.get(hit);
                     if (rule.foreground() != null) {
                         lf = rule.foreground();
                     }
                     lb = rule.background();
+                    if (ticks && rm[hit] != null) {
+                        markLevel(l, rm[hit]);
+                    }
                 }
                 if (dim) {
                     lf = Theme.dimmedForeground();
@@ -2365,7 +2376,7 @@ public final class LogView extends JPanel {
                         if (selHere) {
                             int a = l.row == sel[0] ? Math.min(sel[1], l.raw.length()) : 0;
                             int b = l.row == sel[2] ? Math.min(sel[3], l.raw.length()) : l.raw.length();
-                            paintColumnsSelection(gt, l, seg, y, a, b, l.row < sel[2], selColor, false);
+                            paintColumnsSelection(gt, l, seg, y, a, b, l.row < sel[2], textSel, false);
                         }
                         paintColumnsRow(gt, l, seg, y, lineFg[k]);
                         if (selHere && sel[0] == sel[2] && sel[3] > sel[1]) {
@@ -2406,22 +2417,37 @@ public final class LogView extends JPanel {
                                 x1 += charWidth / 2; // the line break is selected too
                             }
                             if (x1 > x0) {
-                                gt.setColor(selColor);
+                                gt.setColor(textSel);
                                 gt.fillRect(x0, y, x1 - x0, rowHeight);
                             }
                         }
                     }
-                    // text
-                    gt.setColor(lineFg[k]);
-                    if (l.wide || wrap) {
-                        if (s1 > s0) {
-                            drawText(gt, l.text.substring(s0, s1), l.segX(seg), y + ascent);
+                    // text (in Logsift's look the level word in its color: drawn twice, clipped)
+                    java.awt.Shape clip0 = gt.getClip();
+                    int[] word = levelWord(l, seg, s0, s1, y);
+                    for (int pass = 0; pass < (word == null ? 1 : 2); pass++) {
+                        if (word != null) {
+                            gt.setClip(clip0);
+                            java.awt.geom.Area a = new java.awt.geom.Area(new java.awt.Rectangle(word[0], y, word[1] - word[0], rowHeight));
+                            if (pass == 0) {
+                                java.awt.geom.Area all = new java.awt.geom.Area(clip0 != null ? clip0 : new java.awt.Rectangle(0, y, w, rowHeight));
+                                all.subtract(a);
+                                a = all;
+                            }
+                            gt.clip(a);
                         }
-                    } else if (firstCol < l.text.length()) {
-                        int end = Math.min(l.text.length(), firstCol + visibleCols);
-                        drawText(gt, l.text.substring(firstCol, end),
-                                l.segX(seg) + firstCol * charWidth, y + ascent);
+                        gt.setColor(pass == 0 ? lineFg[k] : l.tick);
+                        if (l.wide || wrap) {
+                            if (s1 > s0) {
+                                drawText(gt, l.text.substring(s0, s1), l.segX(seg), y + ascent);
+                            }
+                        } else if (firstCol < l.text.length()) {
+                            int end = Math.min(l.text.length(), firstCol + visibleCols);
+                            drawText(gt, l.text.substring(firstCol, end),
+                                    l.segX(seg) + firstCol * charWidth, y + ascent);
+                        }
                     }
+                    gt.setClip(clip0);
                     paintGutter(g, l, seg, i, y, gutter, fg);
                 }
             } finally {
@@ -2439,6 +2465,42 @@ public final class LogView extends JPanel {
                 SwingUtilities.invokeLater(LogView.this::updateScrollbars);
             }
             header.repaint();
+        }
+
+        /**
+         * Logsift's look: an error or warning line gets a tick in the gutter and its level word
+         * in the level's color (the rest of the line keeps the text color).
+         */
+        private void markLevel(Line l, Matcher m) {
+            if (!m.reset(l.raw).find()) {
+                return;
+            }
+            String level = logsift.core.Levels.normalize(m.group().trim());
+            if (level == null) {
+                return;
+            }
+            l.tick = switch (level) {
+                case "ERROR", "FATAL" -> Theme.errorMark();
+                case "WARN" -> Theme.warningMark();
+                default -> null;
+            };
+            if (l.tick != null) {
+                l.levelStart = m.start();
+                l.levelEnd = m.end();
+            }
+        }
+
+        /** Where the level word is on this display row, {x0, x1}; null: not on it (or a table). */
+        private int[] levelWord(Line l, int seg, int s0, int s1, int y) {
+            if (l.tick == null || l.levelStart < 0 || columns != null) {
+                return null;
+            }
+            int c0 = Math.max(l.col(l.levelStart), s0);
+            int c1 = Math.min(l.col(Math.min(l.levelEnd, l.raw.length())), s1);
+            if (c1 <= c0) {
+                return null;
+            }
+            return new int[] {l.x(seg, c0), l.x(seg, c1)};
         }
 
         /** A row not read yet: a soft bar of about the length of a log line. */
@@ -2583,6 +2645,11 @@ public final class LogView extends JPanel {
             if (tag != null) {
                 g.setColor(tag);
                 g.fillRect(0, y, 4, rowHeight);
+            } else if (l.tick != null && seg == 0) {
+                g.setColor(l.tick);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int th = Math.max(6, rowHeight - 8);
+                g.fillRoundRect(1, y + (rowHeight - th) / 2, 3, th, 3, 3);
             }
             if (l.row == lead && seg == 0) {
                 g.setColor(Theme.marker());
@@ -2739,12 +2806,16 @@ public final class LogView extends JPanel {
             }
         }
 
+        private static final Color WARN = Theme.color("Logsift.level.warn", 0xC27C00);
+
         private Color levelColor(String level, Color fallback) {
             String l = logsift.core.Levels.normalize(level);
+            Color info = javax.swing.UIManager.getColor("Logsift.level.info");
             return l == null ? fallback : switch (l) {
                 case "ERROR" -> Theme.errorMark();
-                case "WARN" -> new Color(0xC27C00);
+                case "WARN" -> WARN;
                 case "DEBUG", "TRACE" -> Theme.gutterForeground();
+                case "INFO" -> info != null ? info : fallback;
                 default -> fallback;
             };
         }

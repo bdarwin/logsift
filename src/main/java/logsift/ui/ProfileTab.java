@@ -130,7 +130,7 @@ final class ProfileTab extends JPanel {
         }
         top.add(resultBar());
         top.add(toolsBar());
-        warnings.setForeground(new Color(0xB45309));
+        warnings.setForeground(Theme.color("Logsift.level.warn", 0xB45309));
         warnings.setBorder(BorderFactory.createEmptyBorder(0, 10, 4, 10));
         warnings.setVisible(false);
         warnings.setAlignmentX(LEFT_ALIGNMENT);
@@ -560,7 +560,7 @@ final class ProfileTab extends JPanel {
                 hardware.getSelectedItem() == null ? "" : (String) hardware.getSelectedItem());
         String problem = req.problem();
         if (problem != null) {
-            status.setForeground(new Color(0xDC2626));
+            status.setForeground(Theme.color("Logsift.level.error", 0xDC2626));
             status.setText(problem);
             return;
         }
@@ -603,7 +603,7 @@ final class ProfileTab extends JPanel {
                 stop.setVisible(false);
                 bar.setVisible(false);
                 if (failed != null) {
-                    status.setForeground(new Color(0xDC2626));
+                    status.setForeground(Theme.color("Logsift.level.error", 0xDC2626));
                     status.setText("Could not profile: " + failed);
                 } else if (done == null) {
                     status.setText("Stopped.");

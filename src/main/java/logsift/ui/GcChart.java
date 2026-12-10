@@ -286,7 +286,7 @@ final class GcChart extends JComponent {
             g.fillRect(0, 0, getWidth(), getHeight());
             Color fg = Theme.uiColor("Label.foreground", Color.BLACK);
             Color dim = Theme.uiColor("Label.disabledForeground", Color.GRAY);
-            Color grid = Theme.isDark() ? new Color(0x3A3F45) : new Color(0xE5E7EB);
+            Color grid = Theme.color("Logsift.chart.grid", 0xE5E7EB, 0x3A3F45);
             Font small = getFont().deriveFont(getFont().getSize2D() - 1f);
             g.setFont(getFont().deriveFont(Font.BOLD));
             g.setColor(fg);
@@ -354,8 +354,8 @@ final class GcChart extends JComponent {
                 paintSeries(g, s, w);
             }
             if (dragFrom >= 0 && dragTo >= 0) {
-                g.setColor(new Color(0x3B82F6, false).darker());
-                Color sel = new Color(59, 130, 246, 50);
+                g.setColor(Theme.color("Logsift.chart.selectionEdge", new Color(0x3B82F6, false).darker()));
+                Color sel = Theme.color("Logsift.chart.selection", new Color(59, 130, 246, 50));
                 g.setColor(sel);
                 int a = Math.min(dragFrom, dragTo);
                 g.fillRect(a, TOP, Math.abs(dragTo - dragFrom), h);

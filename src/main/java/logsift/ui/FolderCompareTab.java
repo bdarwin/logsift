@@ -232,7 +232,7 @@ final class FolderCompareTab extends JPanel {
         JPanel halves = new JPanel(new java.awt.GridLayout(1, 2, CsvCompareTab.DRAWER_GAP, 0));
         for (int s = 0; s < 2; s++) {
             names[s].setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 3, 0, 0, s == 0 ? new Color(0xDC2626) : new Color(0x16A34A)),
+                    BorderFactory.createMatteBorder(0, 3, 0, 0, s == 0 ? Theme.color("Logsift.diff.left", 0xDC2626) : Theme.color("Logsift.diff.right", 0x16A34A)),
                     BorderFactory.createEmptyBorder(1, 6, 1, 4)));
             halves.add(names[s]);
         }
@@ -623,21 +623,21 @@ final class FolderCompareTab extends JPanel {
                 case DIFFERENT -> {
                     fg = CsvCompareTab.changedColor();
                     if (!folder) {
-                        bg = Theme.pick(new Color(0xFFF7E6), new Color(0x2E2A1C));
+                        bg = Theme.color("Logsift.diff.table.changed", 0xFFF7E6, 0x2E2A1C);
                     }
                 }
                 case LEFT_ONLY -> {
                     fg = CsvCompareTab.removedColor();
-                    bg = side == 0 || col == 3 ? Theme.pick(new Color(0xFEF2F2), new Color(0x33201F)) : bg;
+                    bg = side == 0 || col == 3 ? Theme.color("Logsift.diff.table.removed", 0xFEF2F2, 0x33201F) : bg;
                 }
                 case RIGHT_ONLY -> {
                     fg = CsvCompareTab.addedColor();
-                    bg = side == 1 || col == 3 ? Theme.pick(new Color(0xECFDF3), new Color(0x1B2D21)) : bg;
+                    bg = side == 1 || col == 3 ? Theme.color("Logsift.diff.table.added", 0xECFDF3, 0x1B2D21) : bg;
                 }
                 default -> fg = Theme.foreground();
             }
             if (!has) {
-                bg = Theme.pick(new Color(0xF2F3F5), new Color(0x27292C));
+                bg = Theme.color("Logsift.diff.missing", 0xF2F3F5, 0x27292C);
             }
             if (!sel) {
                 setBackground(bg);

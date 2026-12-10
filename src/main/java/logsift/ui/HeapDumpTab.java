@@ -269,7 +269,7 @@ final class HeapDumpTab extends JPanel {
         // wrapped: a message about disk space names a folder and can be long
         loadingText.setText("<html><div style='width:420px'>" + text.replace("&", "&amp;").replace("<", "&lt;")
                 + "</div></html>");
-        loadingText.setForeground(new Color(0xDC2626));
+        loadingText.setForeground(Theme.color("Logsift.level.error", 0xDC2626));
         bar.setVisible(false);
         status = text;
         changed.run();
@@ -471,9 +471,9 @@ final class HeapDumpTab extends JPanel {
     private JPanel card(HeapFindings.Finding f, boolean first) {
         JPanel c = new JPanel(new BorderLayout(0, 6));
         Color line = switch (f.kind()) {
-            case HOLDER -> new Color(0xDC2626);
-            case WASTE -> new Color(0xD97706);
-            default -> new Color(0x9CA3AF);
+            case HOLDER -> Theme.color("Logsift.level.error", 0xDC2626);
+            case WASTE -> Theme.color("Logsift.level.warn", 0xD97706);
+            default -> Theme.color("Logsift.faint", 0x9CA3AF);
         };
         c.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 4, 0, 0, line),
@@ -527,7 +527,7 @@ final class HeapDumpTab extends JPanel {
                 @Override
                 protected void paintComponent(java.awt.Graphics g) {
                     super.paintComponent(g);
-                    g.setColor(Theme.isDark() ? new Color(0x1E3A5F) : new Color(0xDBEAFE));
+                    g.setColor(Theme.color("Logsift.bar", 0xDBEAFE, 0x1E3A5F));
                     g.fillRect(0, 2, (int) (getWidth() * share), getHeight() - 4);
                 }
             };
@@ -891,7 +891,7 @@ final class HeapDumpTab extends JPanel {
                 sb.append("<p style='margin-top:4px'><span style='color:#dc2626'>●</span> <b>GC root:</b> ")
                         .append(esc(s.via())).append("</p>");
             } else {
-                sb.append("<p style='margin:2px 0 2px 14px;color:#2563eb'>↓ ").append(esc(s.via())).append("</p>");
+                sb.append("<p style='margin:2px 0 2px 14px;color:" + Theme.hex(Theme.color("Logsift.html.accent", 0x2563EB)) + "'>↓ ").append(esc(s.via())).append("</p>");
             }
             boolean last = i == path.size() - 1;
             sb.append("<p style='margin:0 0 0 14px'>").append(last ? "<b>" : "")

@@ -3,6 +3,8 @@ package logsift.ui;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
+import logsift.theme.LogsiftDarkLaf;
+import logsift.theme.LogsiftLightLaf;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
@@ -14,13 +16,53 @@ import javax.swing.UIManager;
 final class Theme {
     private Theme() {}
 
-    static void apply(boolean dark) {
-        if (dark) {
+    /** Logsift's own look (the default), or the look Logsift had before it (Classic). */
+    enum Style {
+        LOGSIFT("Logsift"), CLASSIC("Classic");
+
+        final String label;
+
+        Style(String label) {
+            this.label = label;
+        }
+
+        /** The style saved as {@code name} (Logsift's when unknown). */
+        static Style of(String name) {
+            for (Style s : values()) {
+                if (s.name().equalsIgnoreCase(name)) {
+                    return s;
+                }
+            }
+            return LOGSIFT;
+        }
+    }
+
+    private static volatile Style style = Style.LOGSIFT;
+
+    static Style style() {
+        return style;
+    }
+
+    /** Sets the look: its style, light or dark; open windows follow. */
+    static void apply(Style s, boolean dark) {
+        style = s;
+        if (s == Style.LOGSIFT) {
+            if (dark) {
+                LogsiftDarkLaf.setup();
+            } else {
+                LogsiftLightLaf.setup();
+            }
+        } else if (dark) {
             FlatDarkLaf.setup();
         } else {
             FlatLightLaf.setup();
         }
         FlatLaf.updateUI();
+    }
+
+    /** Light or dark, in the style chosen last. */
+    static void apply(boolean dark) {
+        apply(style, dark);
     }
 
     static boolean isDark() {
@@ -105,70 +147,132 @@ final class Theme {
         return new Live(() -> Theme.dark ? dark : light);
     }
 
+    /**
+     * The look's color for a {@code Logsift.*} key, now and after a switch; without one (Classic,
+     * or a program's own look) the light or dark color given here, which is Classic's.
+     */
+    static Color color(String key, Color light, Color dark) {
+        return new Live(() -> {
+            Color c = UIManager.getColor(key);
+            return c != null ? c : Theme.dark ? dark : light;
+        });
+    }
+
+    static Color color(String key, int light, int dark) {
+        return color(key, new Color(light), new Color(dark));
+    }
+
+    /** As {@link #color(String, Color, Color)}, with one Classic color for light and dark. */
+    static Color color(String key, Color classic) {
+        return color(key, classic, classic);
+    }
+
+    static Color color(String key, int classic) {
+        return color(key, new Color(classic));
+    }
+
+    /** A color with another alpha (0-255), following its own color's switches. */
+    static Color alpha(Color c, int alpha) {
+        return new Live(() -> new Color(c.getRGB() & 0xFFFFFF | (c.getAlpha() * alpha / 255) << 24, true));
+    }
+
+    /** "#rrggbb", or "#rrggbbaa" when not opaque (as FlatLaf's styles take them). */
+    static String hex(Color c) {
+        int rgb = c.getRGB();
+        String s = String.format("#%06x", rgb & 0xFFFFFF);
+        int a = rgb >>> 24;
+        return a == 255 ? s : s + String.format("%02x", a);
+    }
+
+    /** Null for a color the look made fully transparent ("none": keep the default). */
+    static Color orNone(Color c) {
+        return c == null || c.getAlpha() == 0 ? null : c;
+    }
+
+    /** Text for a label or button: symbols the look's font lacks swapped for ones it has. */
+    static String glyphs(String s) {
+        return glyphs(s, UIManager.getFont("Label.font"));
+    }
+
+    /** The same, for text in {@code font}; only in Logsift's look (Classic keeps its symbols). */
+    static String glyphs(String s, Font font) {
+        return UIManager.get("Logsift.log.font") == null ? s : logsift.theme.LogsiftTheme.displayable(s, font);
+    }
+
+    /** Whether the look sets {@code key} to true (Logsift's look's touches; off in Classic). */
+    static boolean flag(String key) {
+        return UIManager.getBoolean(key);
+    }
+
     static Color background() {
-        return pick(new Color(0xFFFFFF), new Color(0x1E1F22));
+        return color("Logsift.log.background", 0xFFFFFF, 0x1E1F22);
     }
 
     static Color foreground() {
-        return pick(new Color(0x1F1F1F), new Color(0xD4D4D4));
+        return color("Logsift.log.foreground", 0x1F1F1F, 0xD4D4D4);
     }
 
     static Color gutterBackground() {
-        return pick(new Color(0xF3F3F3), new Color(0x26282B));
+        return color("Logsift.log.gutterBackground", 0xF3F3F3, 0x26282B);
     }
 
     static Color gutterForeground() {
-        return pick(new Color(0x9A9A9A), new Color(0x6E7277));
+        return color("Logsift.log.gutterForeground", 0x9A9A9A, 0x6E7277);
     }
 
     static Color selection() {
-        return pick(new Color(0xC9DDFB), new Color(0x2F4B73));
+        return color("Logsift.selection", 0xC9DDFB, 0x2F4B73);
+    }
+
+    /** Selected characters (in Classic the same as a selected line). */
+    static Color textSelection() {
+        return color("Logsift.selection.text", 0xC9DDFB, 0x2F4B73);
     }
 
     static Color selectionInactive() {
-        return pick(new Color(0xD5DEEA), new Color(0x3A3F47));
+        return color("Logsift.selection.inactive", 0xD5DEEA, 0x3A3F47);
     }
 
     static Color dimmedForeground() {
-        return pick(new Color(0xB4B8BE), new Color(0x55595F));
+        return color("Logsift.log.dimmed", 0xB4B8BE, 0x55595F);
     }
 
     static Color errorMark() {
-        return new Color(0xE5484D);
+        return color("Logsift.level.error", 0xE5484D);
     }
 
     static Color warningMark() {
-        return new Color(0xF5A524);
+        return color("Logsift.level.warn", 0xF5A524);
     }
 
     static Color findMark() {
-        return pick(new Color(0xC99700), new Color(0xFFD54F));
+        return color("Logsift.match.mark", 0xC99700, 0xFFD54F);
     }
 
     /** Background of every other line: barely visible, just enough to separate lines. */
     static Color stripe() {
-        return pick(new Color(0xF5F7FA), new Color(0x232529));
+        return color("Logsift.log.stripe", 0xF5F7FA, 0x232529);
     }
 
     static Color currentLine() {
-        return pick(new Color(0xEEF4FD), new Color(0x262B33));
+        return color("Logsift.log.currentLine", 0xEEF4FD, 0x262B33);
     }
 
     /** Header rows of foldable groups (folder search files, Find results searches). */
     static Color groupHeaderForeground() {
-        return pick(new Color(0x1D4ED8), new Color(0x93C5FD));
+        return color("Logsift.group.foreground", 0x1D4ED8, 0x93C5FD);
     }
 
     static Color groupHeaderBackground() {
-        return pick(new Color(0xEEF2F7), new Color(0x2A2E35));
+        return color("Logsift.group.background", 0xEEF2F7, 0x2A2E35);
     }
 
     static Color matchLight() {
-        return new Color(0xFFD54F);
+        return color("Logsift.match", 0xFFD54F);
     }
 
     static Color matchDark() {
-        return new Color(0x8A6A00);
+        return color("Logsift.match", 0x8A6A00);
     }
 
     /**
@@ -176,7 +280,7 @@ final class Theme {
      * is the usual yellow.
      */
     static final Color[][] SEARCH_COLORS = {
-        {new Color(0xFFD54F), new Color(0x8A6A00), new Color(0xD4A800)},
+        {matchLight(), matchDark(), color("Logsift.match.mark", 0xD4A800)},
         {new Color(0xA5E6A9), new Color(0x2F6E3B), new Color(0x2FA84F)},
         {new Color(0xA9CDFF), new Color(0x2E5A94), new Color(0x3B82F6)},
         {new Color(0xFFB8D4), new Color(0x7D3558), new Color(0xEC4899)},
@@ -185,11 +289,16 @@ final class Theme {
         {new Color(0x9FE8E0), new Color(0x1F6B66), new Color(0x14B8A6)}};
 
     static Color match() {
-        return pick(new Color(0xFFD54F), new Color(0x8A6A00));
+        return color("Logsift.match", 0xFFD54F, 0x8A6A00);
     }
 
     static Color marker() {
-        return pick(new Color(0x3B82F6), new Color(0x60A5FA));
+        return color("Logsift.marker", 0x3B82F6, 0x60A5FA);
+    }
+
+    /** Lines between parts: the look's separator color, a hairline in Logsift's look. */
+    static Color hairline() {
+        return uiColor("Separator.foreground", Color.LIGHT_GRAY);
     }
 
     private static final String[] MONO_FONTS = {"JetBrains Mono", "Cascadia Mono", "Consolas",
@@ -211,11 +320,24 @@ final class Theme {
         if (chosen != null && fontFamilies().contains(chosen)) {
             return new Font(chosen, Font.PLAIN, 12).deriveFont(size);
         }
+        Font look = UIManager.getFont("Logsift.log.font");
+        if (look != null) {
+            return look.deriveFont(Font.PLAIN, size);
+        }
         return new Font(autoFontFamily(), Font.PLAIN, 12).deriveFont(size);
     }
 
-    /** The monospaced font used when none is chosen. */
+    /** The log font's size when none is chosen: smaller in Logsift's look, as its font is wider. */
+    static float defaultFontSize() {
+        return UIManager.getFont("Logsift.log.font") != null ? 12f : 13f;
+    }
+
+    /** The monospaced font used when none is chosen (the look's, if it has one). */
     static String autoFontFamily() {
+        Font look = UIManager.getFont("Logsift.log.font");
+        if (look != null) {
+            return look.getFamily();
+        }
         Set<String> available = fontFamilies();
         for (String name : MONO_FONTS) {
             if (available.contains(name)) {

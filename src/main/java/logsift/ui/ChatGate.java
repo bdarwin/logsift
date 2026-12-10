@@ -66,7 +66,7 @@ final class ChatGate extends JPanel {
         this.note = note;
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 10));
-        icon.setIcon(Icons.of("circle-alert", Theme.pick(new Color(0xD97706), new Color(0xFBBF24)), 16));
+        icon.setIcon(Icons.of("circle-alert", Theme.color("Logsift.level.warn", 0xD97706, 0xFBBF24), 16));
         icon.setVerticalAlignment(JLabel.TOP);
         add(icon, BorderLayout.WEST);
         JPanel words = new JPanel();
@@ -235,9 +235,9 @@ final class ChatGate extends JPanel {
     protected void paintComponent(Graphics g0) {
         Graphics2D g = (Graphics2D) g0.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(Theme.pick(new Color(0xFFF7E6), new Color(0x3A3222)));
+        g.setColor(Theme.color("Logsift.attention.background", 0xFFF7E6, 0x3A3222));
         g.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
-        g.setColor(Theme.pick(new Color(0xF5C26B), new Color(0x8A6A2A)));
+        g.setColor(Theme.color("Logsift.attention.border", 0xF5C26B, 0x8A6A2A));
         g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
         g.dispose();
         super.paintComponent(g0);

@@ -584,7 +584,7 @@ final class PivotPanel extends JPanel {
         list.setDropMode(DropMode.INSERT);
         list.setTransferHandler(new Dnd(a));
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        list.setBackground(Theme.pick(new Color(0xF7F8FA), new Color(0x26282C)));
+        list.setBackground(Theme.color("Logsift.panel", 0xF7F8FA, 0x26282C));
         list.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -1633,8 +1633,8 @@ final class PivotPanel extends JPanel {
             setHorizontalAlignment(col == 0 ? SwingConstants.LEADING : SwingConstants.TRAILING);
             int indent = col == 0 ? 6 + Math.max(0, depth - 1) * 16 + (group || depth > 0 ? 16 : 0) : 6;
             setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 8));
-            Color bg = l.grand ? Theme.pick(new Color(0xEEF2F7), new Color(0x2B2F36))
-                    : !l.node.isLeaf() ? Theme.pick(new Color(0xF5F7FA), new Color(0x26292E))
+            Color bg = l.grand ? Theme.color("Logsift.pivot.grand", 0xEEF2F7, 0x2B2F36)
+                    : !l.node.isLeaf() ? Theme.color("Logsift.pivot.subtotal", 0xF5F7FA, 0x26292E)
                     : row % 2 == 1 ? Theme.stripe() : Theme.background();
             if (heat.isSelected() && col > 0 && !l.grand && v instanceof Double d && !Double.isNaN(d)) {
                 bg = heatColor(col, d, bg);
@@ -1696,9 +1696,9 @@ final class PivotPanel extends JPanel {
             return bg;
         }
         double f = (v - lo) / (hi - lo);
-        Color to = Theme.pick(new Color(0x63BE7B), new Color(0x2F7A45));
-        Color from = Theme.pick(new Color(0xF8696B), new Color(0x8A3436));
-        Color mid = Theme.pick(new Color(0xFFEB84), new Color(0x7A6A2A));
+        Color to = Theme.color("Logsift.heat.high", 0x63BE7B, 0x2F7A45);
+        Color from = Theme.color("Logsift.heat.low", 0xF8696B, 0x8A3436);
+        Color mid = Theme.color("Logsift.heat.mid", 0xFFEB84, 0x7A6A2A);
         Color a = f < 0.5 ? from : mid;
         Color b = f < 0.5 ? mid : to;
         double k = f < 0.5 ? f * 2 : (f - 0.5) * 2;
@@ -1996,11 +1996,11 @@ final class PivotPanel extends JPanel {
             Pivot.Kind k = fields == null ? Pivot.Kind.TEXT : fields.kind(col);
             String kind = switch (k) {
                 case NUMBER -> "#";
-                case TIME -> "◷";
+                case TIME -> Theme.glyphs("◷");
                 case TEXT -> "Aa";
             };
             boolean on = used(col);
-            String box = on ? "☑" : "☐";
+            String box = Theme.glyphs(on ? "☑" : "☐");
             String dim = hex(Theme.uiColor("Label.disabledForeground", Color.GRAY));
             super.getListCellRendererComponent(l, "<html>" + box + "&nbsp;&nbsp;<font color='" + dim + "'>" + kind
                     + "</font>&nbsp;&nbsp;" + (on ? "<b>" + esc(title(col)) + "</b>" : esc(title(col))) + "</html>",
