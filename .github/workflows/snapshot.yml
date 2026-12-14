@@ -60,7 +60,10 @@ jobs:
         if: startsWith(matrix.target, 'windows-')
         run: |
           curl -sSfL -o wix.zip https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
-          mkdir -p /c/wix && unzip -q wix.zip -d /c/wix && rm wix.zip
+          # PowerShell's unzip: not every Windows runner has unzip
+          pwsh -NoProfile -Command "Expand-Archive -Path wix.zip -DestinationPath C:/wix -Force"
+          rm wix.zip
+          test -f /c/wix/candle.exe && test -f /c/wix/light.exe
           echo "C:/wix" >> "$GITHUB_PATH"
 
       - name: Package
