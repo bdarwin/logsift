@@ -368,6 +368,9 @@ val embedDemo by tasks.registering(JavaExec::class) {
     workingDir = layout.projectDirectory.asFile
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     // the demo keeps everything in build/embed-demo; these keep Logsift's own settings out of reach too
+    // -Plook=metal: the program's own look instead of Logsift's; -Pdark=true: Logsift's dark look
+    project.findProperty("look")?.let { systemProperty("look", it.toString()) }
+    project.findProperty("dark")?.let { systemProperty("dark", it.toString()) }
     systemProperty("logsift.prefs", "/logsift-test/embed-demo")
     systemProperty("logsift.home", layout.buildDirectory.dir("embed-demo/logsift-home").get().asFile.absolutePath)
     systemProperty("logsift.updateUrl", "none")

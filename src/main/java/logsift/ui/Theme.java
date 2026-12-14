@@ -229,6 +229,11 @@ final class Theme {
         return color("Logsift.selection.text", 0xC9DDFB, 0x2F4B73);
     }
 
+    /** Selected characters in a view without focus (in Classic the same as an unfocused line). */
+    static Color textSelectionInactive() {
+        return color("Logsift.selection.text.inactive", 0xD5DEEA, 0x3A3F47);
+    }
+
     static Color selectionInactive() {
         return color("Logsift.selection.inactive", 0xD5DEEA, 0x3A3F47);
     }

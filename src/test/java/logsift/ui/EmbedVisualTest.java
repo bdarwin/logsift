@@ -394,4 +394,32 @@ class EmbedVisualTest {
         });
         assertNotNull(a.context().home());
     }
+
+    @Test
+    @Order(6)
+    void aProgramCanUseLogsiftsLook() throws Exception {
+        LogsiftContext ctx = LogsiftContext.of(dir.resolve("themed-home"));
+        onEdt(() -> {
+            logsift.theme.LogsiftTheme.install(false);
+            return null;
+        });
+        LogViewer v = viewer(ctx, log, new LogViewerHost() {});
+        onEdt(() -> window(v));
+        onEdt(() -> {
+            v.goToLine(42);
+            v.openFindBar("payment");
+            return null;
+        });
+        waitFor(() -> v.selectedLine() == 42, "line 42");
+        assertTrue(onEdt(logsift.theme.LogsiftTheme::isInstalled));
+        assertEquals(new java.awt.Color(0xFFFFFF), onEdt(() -> new java.awt.Color(UIManager.getColor("Logsift.log.background").getRGB())));
+        assertTextVisible(shot("embed-logsift-light"), v, "Logsift's look, light");
+        onEdt(() -> {
+            logsift.theme.LogsiftTheme.install(true);
+            return null;
+        });
+        settle();
+        assertTrue(Theme.isDark(), "the viewer follows the switch to dark");
+        assertTextVisible(shot("embed-logsift-dark"), v, "Logsift's look, dark");
+    }
 }

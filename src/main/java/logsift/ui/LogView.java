@@ -980,6 +980,7 @@ public final class LogView extends JPanel {
         int textBase; // columns view: where the message cell starts in the raw line
         // Logsift's look: an error or warning's tick in the gutter, and where its level word is
         Color tick;
+        Color levelInk; // the level word's color (also for INFO and DEBUG, which get no tick)
         int levelStart = -1;
         int levelEnd;
 
@@ -2257,8 +2258,10 @@ public final class LogView extends JPanel {
             int[] sel = anySel ? selectionBounds() : null;
             boolean focused = isFocusOwner();
             Color selColor = focused ? Theme.selection() : Theme.selectionInactive();
-            Color textSel = focused ? Theme.textSelection() : Theme.selectionInactive();
+            Color textSel = focused ? Theme.textSelection() : Theme.textSelectionInactive();
             boolean ticks = Theme.flag("Logsift.log.ticks");
+            // Logsift's look: INFO and DEBUG words in their quieter colors (they match no rule)
+            Matcher quiet = ticks ? QUIET_LEVELS.matcher("") : null;
             int firstCol = hOffset / charWidth;
             int visibleCols = (w - gutter) / charWidth + 2;
             int newMaxCols = maxColumns;
@@ -2292,6 +2295,7 @@ public final class LogView extends JPanel {
                         && layout.format().isSkipped(l.raw);
                 int hit = dim ? -1 : ruleOf(l.raw, rm);
                 l.tick = null;
+                l.levelInk = null;
                 l.levelStart = -1;
                 if (hit >= 0) {
                     HighlightRule rule = rules.get(hit);
@@ -2301,6 +2305,13 @@ public final class LogView extends JPanel {
                     lb = rule.background();
                     if (ticks && rm[hit] != null) {
                         markLevel(l, rm[hit]);
+                    }
+                } else if (quiet != null && !dim && quiet.reset(l.raw).find() && quiet.start() < 60) {
+                    l.levelInk = quiet.group().equals("INFO") ? javax.swing.UIManager.getColor("Logsift.level.info")
+                            : Theme.gutterForeground();
+                    if (l.levelInk != null) {
+                        l.levelStart = quiet.start();
+                        l.levelEnd = quiet.end();
                     }
                 }
                 if (dim) {
@@ -2436,7 +2447,7 @@ public final class LogView extends JPanel {
                             }
                             gt.clip(a);
                         }
-                        gt.setColor(pass == 0 ? lineFg[k] : l.tick);
+                        gt.setColor(pass == 0 ? lineFg[k] : l.levelInk);
                         if (l.wide || wrap) {
                             if (s1 > s0) {
                                 drawText(gt, l.text.substring(s0, s1), l.segX(seg), y + ascent);
@@ -2484,7 +2495,13 @@ public final class LogView extends JPanel {
                 case "WARN" -> Theme.warningMark();
                 default -> null;
             };
-            if (l.tick != null) {
+            l.levelInk = switch (level) {
+                case "ERROR", "FATAL", "WARN" -> l.tick;
+                case "INFO" -> javax.swing.UIManager.getColor("Logsift.level.info");
+                case "DEBUG", "TRACE" -> Theme.gutterForeground();
+                default -> null;
+            };
+            if (l.levelInk != null) {
                 l.levelStart = m.start();
                 l.levelEnd = m.end();
             }
@@ -2492,7 +2509,7 @@ public final class LogView extends JPanel {
 
         /** Where the level word is on this display row, {x0, x1}; null: not on it (or a table). */
         private int[] levelWord(Line l, int seg, int s0, int s1, int y) {
-            if (l.tick == null || l.levelStart < 0 || columns != null) {
+            if (l.levelInk == null || l.levelStart < 0 || columns != null) {
                 return null;
             }
             int c0 = Math.max(l.col(l.levelStart), s0);
@@ -2807,6 +2824,7 @@ public final class LogView extends JPanel {
         }
 
         private static final Color WARN = Theme.color("Logsift.level.warn", 0xC27C00);
+        private static final Pattern QUIET_LEVELS = Pattern.compile("\\b(?:INFO|DEBUG|TRACE)\\b");
 
         private Color levelColor(String level, Color fallback) {
             String l = logsift.core.Levels.normalize(level);

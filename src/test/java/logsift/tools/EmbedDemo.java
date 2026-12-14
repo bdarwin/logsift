@@ -53,10 +53,15 @@ public final class EmbedDemo {
         context = LogsiftContext.of(home);                      // the program's own folder
         tools = LogsiftTools.builder().home(home).client("embed demo").build();
         SwingUtilities.invokeLater(() -> {
-            try {
-                UIManager.setLookAndFeel(new MetalLookAndFeel());  // the program's look, not Logsift's
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
+            // Logsift's look by default; -Plook=metal shows the viewer in a program's own look
+            if ("metal".equals(System.getProperty("look"))) {
+                try {
+                    UIManager.setLookAndFeel(new MetalLookAndFeel());
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            } else {
+                logsift.theme.LogsiftTheme.install(Boolean.getBoolean("dark"));
             }
             JFrame f = new JFrame("Office Tool — Logsift viewer demo");
             f.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);

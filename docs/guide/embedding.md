@@ -18,7 +18,7 @@ This page is for teams who want Logsift inside their own program: its tools for 
 
 Logsift's own window uses the same log viewer for its log tabs, so it behaves the same as in Logsift. The assistant and Logsift's other views (threads, GC, heap, compare) will follow the same pattern.
 
-![Logsift's log viewer in a plain window of another program, in Swing's own Metal look](../screenshots/embedded-viewer.png)
+![Logsift's log viewer in a plain window of another program, in Logsift's look](../screenshots/embedded-viewer.png)
 
 ## Quick start
 
@@ -43,6 +43,7 @@ import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import javax.swing.*;
 import logsift.embed.LogsiftTools;
+import logsift.theme.LogsiftTheme;
 import logsift.ui.LogViewer;
 import logsift.ui.LogViewerActions;
 import logsift.ui.LogViewerHost;
@@ -63,6 +64,10 @@ public class QuickStart {
                 .build();
 
         SwingUtilities.invokeLater(() -> {
+            // Logsift's look (true for dark), before the first window. Leave it out to keep your
+            // program's own look: the viewer follows whichever look is set.
+            LogsiftTheme.install(false);
+
             // 2. A viewer per log, on the Swing thread
             LogViewer viewer;
             try {
@@ -116,7 +121,7 @@ java --enable-native-access=ALL-UNNAMED -cp "out:libs/logsift/*" QuickStart /var
 
 `--enable-native-access` lets DuckDB (the **Query** tab and the tools' SQL) load without a warning. Everything the viewer and the tools remember goes to `~/.myapp/logsift`, nothing to Logsift's own settings.
 
-`./gradlew embedDemo` in Logsift's source shows a fuller example: actions in menus and a toolbar, Split placed in a split pane, and a button that asks the tools what they see.
+`./gradlew embedDemo` in Logsift's source shows a fuller example: actions in menus and a toolbar, Split placed in a split pane, and a button that asks the tools what they see. It uses Logsift's look; `./gradlew embedDemo -Plook=metal` shows the viewer in a program's own look instead, and `-Pdark=true` the dark look.
 
 ## The rules
 
