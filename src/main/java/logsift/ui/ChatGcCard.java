@@ -48,6 +48,7 @@ final class ChatGcCard extends JPanel {
         all.setName("showGcCharts");
         all.setToolTipText("Heap, pauses, allocation and time in GC, in a tab beside the log");
         all.addActionListener(e -> showAll.run());
+        all.setVisible(showAll != null); // a program without GC charts: the card alone
         JPanel below = new JPanel(new BorderLayout(8, 0));
         below.setOpaque(false);
         below.add(all, BorderLayout.WEST);

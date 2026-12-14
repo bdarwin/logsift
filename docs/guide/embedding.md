@@ -6,7 +6,7 @@ description: Putting Logsift's log viewer in a Java Swing program of your own, w
 
 # Logsift in your own program
 
-This page is for teams who want Logsift inside their own program: its tools for an assistant or model, and its log viewer in a Java Swing window. Start with [Quick start](#quick-start); the rest of the page is the reference.
+This page is for teams who want Logsift inside their own program: its tools for an assistant or model, its log viewer in a Java Swing window, and its assistant beside it. Start with [Quick start](#quick-start); the rest of the page is the reference.
 
 ## What you can use
 
@@ -15,8 +15,9 @@ This page is for teams who want Logsift inside their own program: its tools for 
 | **Logsift's tools** (search, filters, insights, thread and heap dumps, compare, and the rest) | Any program, any language | Start `logsift-mcp` and talk MCP over standard input and output: see [Coding agents](agents.md#embedding-logsift-in-your-own-program) |
 | | A Java program | `LogsiftTools`, in the same process: see [Logsift's tools on the same logs](#logsifts-tools-on-the-same-logs) and [Coding agents](agents.md#embedding-logsift-in-your-own-program) |
 | **The log viewer**: one log with its find bar, filters, timeline, bookmarks, Find results, insights, exceptions, metrics and query, as in a tab of Logsift | A Java Swing program | `LogViewer`: this page |
+| **The assistant**: the chat where GitHub Copilot or Claude Code answers with Logsift's tools, citing lines in your viewers, with its chats, costs and audit | A Java Swing program | `AssistantView`: [The assistant in your program](embedding-assistant.md) |
 
-Logsift's own window uses the same log viewer for its log tabs, so it behaves the same as in Logsift. The assistant and Logsift's other views (threads, GC, heap, compare) will follow the same pattern.
+Logsift's own window uses the same log viewer for its log tabs and the same assistant, so they behave the same as in Logsift. Logsift's other views (threads, GC, heap, compare) will follow the same pattern.
 
 ![Logsift's log viewer in a plain window of another program, in Logsift's look](../screenshots/embedded-viewer.png)
 
@@ -139,6 +140,7 @@ java --enable-native-access=ALL-UNNAMED -cp "out:libs/logsift/*" QuickStart /var
 | `logsift.ui.LogViewerActions` | Its commands as Swing `Action`s |
 | `logsift.ui.LogViewerHost` | What it may ask of your program |
 | `logsift.embed.LogsiftTools` | The tools, for your model |
+| `logsift.ui.AssistantView`, `AssistantViewActions`, `AssistantViewHost` | The assistant, its commands, what it may ask of your program: see [The assistant in your program](embedding-assistant.md) |
 
 Upgrade by replacing the whole `lib` folder with the one from the new zip; don't mix jars of two versions. The [changelog](https://github.com/bdarwin/logsift/blob/main/CHANGELOG.md) says what changed.
 
@@ -155,7 +157,7 @@ All of `lib` on the class path is simplest. If you keep it small:
 | `duckdb_jdbc` | The **Query** tab and the tools' SQL. Without it, the rest works. The *any Java* zip's has it for every system |
 | `jsch` | The tools' SSH (heap dumps, jars and JVMs on servers) |
 | `vineflower` | The code tools (`code_for`, `log_origin`): decompiling a deployed jar's methods. Without it, the other tools work |
-| `jackson-*`, `commonmark*`, `copilot-sdk*`, `jna`, `objenesis` | Logsift's assistant; not needed for the viewer or the tools |
+| `jackson-*`, `commonmark*`, `copilot-sdk*`, `jna`, `objenesis` | Logsift's [assistant](embedding-assistant.md); not needed for the viewer or the tools |
 
 ## A context: where it keeps what it remembers
 

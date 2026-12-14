@@ -324,6 +324,11 @@ public final class LogsiftTools implements AutoCloseable {
         workspace.forget(doc);
     }
 
+    /** The workspace behind the tools (Logsift's assistant view works in it). */
+    Workspace workspace() {
+        return workspace;
+    }
+
     /** Instructions for the host's model: which tool for what, with examples and rules. */
     public String guide() {
         return logsift.agent.Guide.text(ToolCall.offered(all, workspace), workspace.catalog(), null);

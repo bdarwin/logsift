@@ -46,13 +46,26 @@ import logsift.chat.ChatStore;
  * no model is asked anything.
  */
 final class ChatAuditWindow extends JFrame {
-    private static final Preferences PREFS = AppState.prefs().node("chat").node("audit");
     private static ChatAuditWindow open;
 
     /** Opens it (one for the app), or brings it forward. {@code toChat} opens a question in the assistant. */
     static ChatAuditWindow open(Component near, ChatStore store, OpenChat toChat, Runnable openSettings) {
+        return open(near, logsift.chat.ChatService.get(), store, LogsiftContext.standard().chatPrefs(), toChat, openSettings);
+    }
+
+    /**
+     * Opens it for these chats, or brings it forward: one at a time (another program's chats, in
+     * the same process, take its place).
+     *
+     * @param service the assistant (its text size); {@code prefs}: the assistant's preferences
+     */
+    static ChatAuditWindow open(Component near, logsift.chat.ChatService service, ChatStore store, Preferences prefs,
+                                OpenChat toChat, Runnable openSettings) {
+        if (open != null && open.isDisplayable() && open.store != store) {
+            open.dispose();
+        }
         if (open == null || !open.isDisplayable()) {
-            open = new ChatAuditWindow(store, toChat, openSettings);
+            open = new ChatAuditWindow(service, store, prefs.node("audit"), toChat, openSettings);
             open.setLocationRelativeTo(near == null ? null : SwingUtilities.getWindowAncestor(near));
         }
         open.setVisible(true);
@@ -131,6 +144,7 @@ final class ChatAuditWindow extends JFrame {
     }
 
     private final ChatStore store;
+    private final logsift.chat.ChatService service;
     private final OpenChat toChat;
     private final ExecutorService work = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "logsift-audit");
@@ -180,9 +194,14 @@ final class ChatAuditWindow extends JFrame {
     /** Told the chat whose verdict was changed here, so its answers show it. */
     static final List<java.util.function.Consumer<String>> VERDICTS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    private ChatAuditWindow(ChatStore store, OpenChat toChat, Runnable openSettings) {
+    private final Preferences prefs;
+
+    private ChatAuditWindow(logsift.chat.ChatService service, ChatStore store, Preferences prefs, OpenChat toChat,
+                            Runnable openSettings) {
         super("Assistant Audit · " + logsift.core.Channel.appName());
         this.store = store;
+        this.prefs = prefs;
+        this.service = service;
         this.toChat = toChat;
         setName("auditWindow");
         setIconImages(logsift.tools.IconGenerator.windowIcons());
@@ -200,14 +219,14 @@ final class ChatAuditWindow extends JFrame {
         choose.setOpaque(false);
         period.setName("auditPeriod");
         show.setName("auditShow");
-        period.setSelectedItem(Period.valueOf(PREFS.get("period", Period.WEEK.name())));
-        show.setSelectedItem(Show.valueOf(PREFS.get("show", Show.ALL.name())));
+        period.setSelectedItem(Period.valueOf(prefs.get("period", Period.WEEK.name())));
+        show.setSelectedItem(Show.valueOf(prefs.get("show", Show.ALL.name())));
         period.addActionListener(e -> {
-            PREFS.put("period", ((Period) period.getSelectedItem()).name());
+            prefs.put("period", ((Period) period.getSelectedItem()).name());
             reload();
         });
         show.addActionListener(e -> {
-            PREFS.put("show", ((Show) show.getSelectedItem()).name());
+            prefs.put("show", ((Show) show.getSelectedItem()).name());
             filter();
         });
         choose.add(period);
@@ -357,7 +376,7 @@ final class ChatAuditWindow extends JFrame {
                 dispose();
             }
         });
-        ChatFonts.follow(root);
+        ChatFonts.follow(root, service);
     }
 
     private static final java.time.format.DateTimeFormatter WHEN =
@@ -382,7 +401,7 @@ final class ChatAuditWindow extends JFrame {
     }
 
     private ChatAudit.Settings settings() {
-        return ChatService.get().audit();
+        return service.audit();
     }
 
     // ---------------------------------------------------------------- the list

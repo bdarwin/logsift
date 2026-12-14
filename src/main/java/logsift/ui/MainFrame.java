@@ -3413,7 +3413,8 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
     private javax.swing.JSplitPane chatSplit;
     private ChatWindow chatWindow;
     private logsift.agent.Workspace chatWorkspace;
-    private static final java.util.prefs.Preferences CHAT_PREFS = PREFS.node("chat");
+    /** The assistant's preferences (its width beside the logs, its window): Logsift's own context's. */
+    private static final java.util.prefs.Preferences CHAT_PREFS = LogsiftContext.standard().chatPrefs();
 
     /** The log tab shown last: the one the assistant's tab asks about. */
     private LogTab lastLogTab;
@@ -3474,10 +3475,18 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
 
     /** The assistant's audit: every question asked, what it took, and what looks wrong. */
     void openAudit() {
+        chatPanel().actions().audit().actionPerformed(null);
+    }
+
+    /**
+     * The assistant: the same component other programs embed ({@link AssistantView}), with
+     * Logsift's own context and the window as its host (made the first time).
+     */
+    private ChatPanel chatPanel() {
         if (chatPanel == null) {
-            chatPanel = new ChatPanel(chatHost(), logsift.chat.ChatService.get());
+            chatPanel = new ChatPanel(chatHost(), logsift.chat.ChatService.get(), LogsiftContext.standard());
         }
-        chatPanel.openAudit();
+        return chatPanel;
     }
 
     /** Shows the assistant where it opens (made the first time). */
@@ -3486,9 +3495,7 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
     }
 
     private ChatPanel showChat(boolean select) {
-        if (chatPanel == null) {
-            chatPanel = new ChatPanel(chatHost(), logsift.chat.ChatService.get());
-        }
+        chatPanel();
         logsift.chat.ChatInstructions.Where where = chatWhere();
         if (where != logsift.chat.ChatInstructions.Where.WINDOW) {
             closeChatWindow();

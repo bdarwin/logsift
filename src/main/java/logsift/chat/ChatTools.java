@@ -17,10 +17,19 @@ public final class ChatTools {
 
     /** The tools, run in {@code w}. */
     public static List<ChatEngine.ToolSpec> of(List<Tool> tools, Workspace w) {
+        return of(tools, w, null, 0);
+    }
+
+    /**
+     * The tools, run in {@code w} with the assistant's own gate and answer cap for its calls only
+     * (a workspace a program shares with its own model); a null gate: the workspace's.
+     */
+    public static List<ChatEngine.ToolSpec> of(List<Tool> tools, Workspace w, Workspace.Gate gate, int cap) {
         List<ChatEngine.ToolSpec> out = new ArrayList<>();
         for (Tool t : tools) {
             out.add(new ChatEngine.ToolSpec(t.name(), t.description(), t.inputSchema(), (id, args) -> {
-                ToolCall c = ToolCall.run(t, new Tool.Args(args == null ? Map.of() : args), w);
+                Tool.Args a = new Tool.Args(args == null ? Map.of() : args);
+                ToolCall c = gate == null ? ToolCall.run(t, a, w) : w.callAs(gate, cap, () -> ToolCall.run(t, a, w));
                 if (c.text() == null) {
                     return new ChatEngine.ToolHandler.Result("Stopped.", true);
                 }

@@ -354,13 +354,30 @@ public abstract sealed class LogViewer extends JPanel permits LogTab {
     public final String shareWith(logsift.embed.LogsiftTools tools) {
         LogDocument doc = document();
         String handle = tools.share(path(), doc);
+        synchronized (SHARED) {
+            SHARED.put(doc, this);
+        }
         addListener(new Listener() {
             @Override
             public void closed(LogViewer viewer) {
                 tools.unshare(doc);
+                synchronized (SHARED) {
+                    SHARED.remove(doc);
+                }
             }
         });
         return handle;
+    }
+
+    /** Viewers shared with tools, by their document: an assistant's links find them. */
+    private static final java.util.Map<LogDocument, LogViewer> SHARED = new java.util.WeakHashMap<>();
+
+    /** The open viewer that shared this document with tools, or null. */
+    static LogViewer shared(LogDocument doc) {
+        synchronized (SHARED) {
+            LogViewer v = SHARED.get(doc);
+            return v == null || v.isClosed() ? null : v;
+        }
     }
 
     /** The document shown (package: the tools and tests). */

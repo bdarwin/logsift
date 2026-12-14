@@ -187,6 +187,42 @@ public final class LogsiftContext {
         }
     }
 
+    // ---------------------------------------------------------------- the assistant
+
+    /** The assistant's preferences: its panels and the audit's choices (Logsift's own: the same node as ever). */
+    Preferences chatPrefs() {
+        return prefs().node("chat");
+    }
+
+    private logsift.chat.ChatService chat;
+    private int chatUsers;
+
+    /**
+     * The assistant of this context (its chats, settings and connection), shared by its views:
+     * Logsift's own for {@link #standard()}, else one in this home, made by {@code make} for the
+     * first view and closed when the last one goes ({@link #releaseChat}).
+     */
+    synchronized logsift.chat.ChatService chat(java.util.function.Function<Path, logsift.chat.ChatService> make) {
+        if (standard) {
+            return logsift.chat.ChatService.get();
+        }
+        if (chat == null) {
+            chat = make.apply(home());
+        }
+        chatUsers++;
+        return chat;
+    }
+
+    synchronized void releaseChat(logsift.chat.ChatService s) {
+        if (standard || s != chat || chatUsers == 0) {
+            return;
+        }
+        if (--chatUsers == 0) {
+            chat.close();
+            chat = null;
+        }
+    }
+
     // ---------------------------------------------------------------- a table's header rows
 
     private static String csvLayoutKey(Path file) {

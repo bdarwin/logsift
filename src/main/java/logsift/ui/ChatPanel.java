@@ -50,7 +50,14 @@ import logsift.chat.ChatTools;
  * answer cost is shown with it, and what's left of the allowance is always in view. Every chat
  * is kept, scrolls back as far as it goes, and can be searched.
  */
-final class ChatPanel extends JPanel {
+final class ChatPanel extends AssistantView {
+
+    /** Features of Logsift's window a host may not have ({@link Host#offers}). */
+    static final String MOVE = "move";
+    static final String CLOSE = "close";
+    static final String LOCATIONS = "locations";
+    static final String GC_CHARTS = "gcCharts";
+    static final String OPEN_FILE = "openFile";
 
     /** What the window gives the assistant. */
     interface Host {
@@ -112,6 +119,39 @@ final class ChatPanel extends JPanel {
         /** Opens a file in a tab of its own, at a line (1-based; 0: where it opens). */
         default void openFile(java.nio.file.Path file, long line) {
         }
+
+        /** Whether the assistant is in another program (its tools, gate and settings), not Logsift's window. */
+        default boolean embedded() {
+            return false;
+        }
+
+        /** Whether one of the window's features is there: {@link #MOVE}, {@link #CLOSE}, {@link #LOCATIONS}… */
+        default boolean offers(String feature) {
+            return true;
+        }
+
+        /** Whether the first of {@link #openLogs} is the one shown (else they are only open). */
+        default boolean knowsShown() {
+            return true;
+        }
+
+        /** Files opened lately, offered after the open logs for @. */
+        default List<Path> recentFiles() {
+            return AppState.recentFiles();
+        }
+
+        /** The gate for the assistant's own calls in a program's tools ({@link #embedded}). */
+        default logsift.agent.Workspace.Gate gate(logsift.agent.Workspace.Gate chat) {
+            return chat;
+        }
+
+        /** An answer is done (the chat's title). */
+        default void answered(String chat) {
+        }
+
+        /** The panel was closed. */
+        default void closed() {
+        }
     }
 
     /**
@@ -129,6 +169,8 @@ final class ChatPanel extends JPanel {
     private final ChatService service;
     private final ChatStore store;
     private final ChatTranscript transcript;
+    /** What the chat's entries do when clicked. */
+    private final ChatTranscript.Actions transcriptActions;
     private final JLabel title = new JLabel("New chat");
     /** The assistant is new: a pill beside the chat's name says so. */
     private final JLabel beta = betaPill();
@@ -164,7 +206,10 @@ final class ChatPanel extends JPanel {
     private final JPanel chatsStrip = new JPanel();
     private final JPanel skillsStrip = new JPanel();
     private final JButton skillsButton = toolButton("book-open", "Show or hide the skills: what the assistant can do", null);
-    private static final java.util.prefs.Preferences PREFS = AppState.prefs().node("chat");
+    /** The panels' choices: Logsift's own node for Logsift's window, a program's in its context. */
+    private final java.util.prefs.Preferences prefs;
+    private final LogsiftContext context;
+    private final AssistantViewActions actions;
     private final Timer contextTimer;
 
     private ChatService.State state;
@@ -179,15 +224,20 @@ final class ChatPanel extends JPanel {
     private String lastContextKey = "";
 
     ChatPanel(Host host, ChatService service) {
-        super(new BorderLayout());
+        this(host, service, LogsiftContext.standard());
+    }
+
+    ChatPanel(Host host, ChatService service, LogsiftContext context) {
         this.host = host;
         this.service = service;
+        this.context = context;
+        this.prefs = context.chatPrefs();
         this.store = service.store();
         setPreferredSize(new Dimension(420, 600));
         setMinimumSize(new Dimension(280, 200));
         setBackground(Theme.color("Logsift.panel", Theme.background()));
 
-        transcript = new ChatTranscript(store, new ChatTranscript.Actions() {
+        transcriptActions = new ChatTranscript.Actions() {
             @Override
             public void link(ChatMessage from, String href) {
                 openLink(from, href);
@@ -209,6 +259,15 @@ final class ChatPanel extends JPanel {
             }
 
             @Override
+            public boolean offers(String action) {
+                return switch (action) {
+                    case ChatEntryView.SHOW_GC -> host.offers(GC_CHARTS);
+                    case ChatEntryView.OPEN_HEAP -> host.offers(OPEN_FILE);
+                    default -> true;
+                };
+            }
+
+            @Override
             public int verdict(ChatMessage answer) {
                 long q = store.questionOf(answer.chat(), answer.seq());
                 return q == 0 ? 0 : store.turn(answer.chat(), q).rating();
@@ -218,7 +277,8 @@ final class ChatPanel extends JPanel {
             public int judge(ChatMessage answer, int verdict, java.awt.Component from) {
                 return ChatPanel.this.judge(answer, verdict, from);
             }
-        });
+        };
+        transcript = new ChatTranscript(store, transcriptActions);
         transcript.onEndChanged(atEnd -> newer.setVisible(!atEnd));
         gate = new ChatGate(() -> chatNow, () -> service.options().askFiles(), words -> {
             String id = chatNow;
@@ -269,7 +329,7 @@ final class ChatPanel extends JPanel {
 
             @Override
             public void collapse() {
-                PREFS.putBoolean("sidebar", false);
+                prefs.putBoolean("sidebar", false);
                 showSidebar();
             }
         }, true);
@@ -281,7 +341,7 @@ final class ChatPanel extends JPanel {
         JPanel main = new JPanel(new BorderLayout());
         main.setOpaque(false);
         skills = new ChatSkills(logsift.agent.LogTools.all(), this::prefill, () -> {
-            PREFS.putBoolean("skills", false);
+            prefs.putBoolean("skills", false);
             showSidebar();
         });
         JPanel right = new JPanel(new BorderLayout());
@@ -295,11 +355,11 @@ final class ChatPanel extends JPanel {
         left.add(chatsStrip, BorderLayout.WEST);
         add(left, BorderLayout.WEST);
         strip(chatsStrip, true, "panel-left-open", "history", "Show the chats", () -> {
-            PREFS.putBoolean("sidebar", true);
+            prefs.putBoolean("sidebar", true);
             showSidebar();
         });
         strip(skillsStrip, false, "panel-right-open", "book-open", "Show the skills", () -> {
-            PREFS.putBoolean("skills", true);
+            prefs.putBoolean("skills", true);
             showSidebar();
         });
         add(main, BorderLayout.CENTER);
@@ -357,7 +417,16 @@ final class ChatPanel extends JPanel {
             }
         });
         // the assistant's own text size (⌘+ / ⌘- in it, Settings → Assistant), apart from the logs'
-        ChatFonts.follow(this);
+        ChatFonts.follow(this, service);
+        actions = new AssistantViewActions(this);
+        if (host.embedded()) {
+            // Logsift's window has these keys itself; in another program they work inside the assistant
+            for (javax.swing.Action a : List.of(actions.biggerText(), actions.smallerText())) {
+                KeyStroke k = (KeyStroke) a.getValue(javax.swing.Action.ACCELERATOR_KEY);
+                getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(k, a.getValue(javax.swing.Action.NAME));
+                getActionMap().put(a.getValue(javax.swing.Action.NAME), a);
+            }
+        }
     }
 
     private boolean connecting;
@@ -429,7 +498,7 @@ final class ChatPanel extends JPanel {
         historyButton.addActionListener(e -> showHistory());
         buttons.add(skillsButton);
         skillsButton.addActionListener(e -> {
-            PREFS.putBoolean("skills", !skills.isVisible());
+            prefs.putBoolean("skills", !skills.isVisible());
             showSidebar();
         });
         buttons.add(toolButton("square-pen", "New chat", e -> newChat()));
@@ -439,11 +508,17 @@ final class ChatPanel extends JPanel {
             javax.swing.JPopupMenu m = moveMenu();
             m.show(move, move.getWidth() - m.getPreferredSize().width, move.getHeight());
         });
+        move.setVisible(host.offers(MOVE));
         buttons.add(move);
         buttons.add(toolButton("clipboard-list", "Audit: every question, what it took and what looks wrong",
                 e -> openAudit()));
-        buttons.add(toolButton("settings", "Settings → Assistant: where it opens, and what it's told", e -> host.openSettings()));
-        buttons.add(toolButton("x", "Close (" + (UiKit.isMac() ? "⌘I" : "Ctrl+I") + ")", e -> host.closeChat()));
+        buttons.add(toolButton("settings", host.embedded() ? "The assistant's settings: who answers, and what it's told"
+                : "Settings → Assistant: where it opens, and what it's told", e -> host.openSettings()));
+        JButton x = toolButton("x", host.embedded() ? "Close" : "Close (" + (UiKit.isMac() ? "⌘I" : "Ctrl+I") + ")",
+                e -> host.closeChat());
+        x.setName("closeChat");
+        x.setVisible(host.offers(CLOSE));
+        buttons.add(x);
         placed();
         JPanel top = new JPanel(new BorderLayout());
         top.setOpaque(false);
@@ -551,14 +626,14 @@ final class ChatPanel extends JPanel {
         if (sidebar == null || skills == null) {
             return; // still being built
         }
-        boolean show = roomy() && PREFS.getBoolean("sidebar", true);
+        boolean show = roomy() && prefs.getBoolean("sidebar", true);
         if (show && !sidebarBox.isVisible() || show && sidebar.rowsForTest() == 0) {
             sidebar.refresh();
             sidebar.setCurrent(chat == null ? null : chat.id());
         }
         sidebarBox.setVisible(show);
         chatsStrip.setVisible(roomy() && !show);
-        skills.setVisible(roomyForSkills() && PREFS.getBoolean("skills", true));
+        skills.setVisible(roomyForSkills() && prefs.getBoolean("skills", true));
         skillsStrip.setVisible(roomyForSkills() && !skills.isVisible());
         skillsButton.setVisible(roomyForSkills());
         roomShown = room();
@@ -604,7 +679,7 @@ final class ChatPanel extends JPanel {
     }
 
     void collapseSkillsForTest() {
-        PREFS.putBoolean("skills", false);
+        prefs.putBoolean("skills", false);
         showSidebar();
     }
 
@@ -686,7 +761,7 @@ final class ChatPanel extends JPanel {
                 Dimension d = super.getPreferredSize();
                 int line = input.getFontMetrics(input.getFont()).getHeight();
                 // as tall as the person made it (5 lines at first), and taller for a long question
-                int chosen = PREFS.getInt("boxHeight", 5 * line + 14);
+                int chosen = prefs.getInt("boxHeight", 5 * line + 14);
                 int grown = Math.min(14, input.getLineCount()) * line + 14;
                 return new Dimension(d.width, Math.max(3 * line + 14, Math.max(chosen, grown)));
             }
@@ -786,7 +861,7 @@ final class ChatPanel extends JPanel {
     void resizeBox(int h) {
         int line = input.getFontMetrics(input.getFont()).getHeight();
         int most = Math.max(6 * line, getHeight() / 2);
-        PREFS.putInt("boxHeight", Math.max(3 * line + 14, Math.min(most, h)));
+        prefs.putInt("boxHeight", Math.max(3 * line + 14, Math.min(most, h)));
         if (boxView != null) {
             boxView.revalidate();
         }
@@ -831,7 +906,7 @@ final class ChatPanel extends JPanel {
             out.add(new ChatMentions.File(l.name(), p, l.handle(),
                     p != null && p.getParent() != null ? p.getParent().toString() : l.where()));
         }
-        for (Path r : AppState.recentFiles()) {
+        for (Path r : host.recentFiles()) {
             Path abs = r.toAbsolutePath().normalize();
             if (seen.add(abs) && abs.getFileName() != null) {
                 out.add(new ChatMentions.File(abs.getFileName().toString(), abs, null,
@@ -864,8 +939,9 @@ final class ChatPanel extends JPanel {
         suggestions.removeAll();
         JLabel hello = new JLabel("<html><span style='font-size:120%'><b>Ask about your logs</b></span><br>"
                 + (claude() ? "Claude" : "Copilot") + " reads "
-                + "them with Logsift's tools, and every line it cites is a click away.<br><span style='font-size:90%'>"
-                + "In beta: tell us what works and what doesn't (Help → Report a Bug or Suggest a Feature…).</span></html>");
+                + "them with Logsift's tools, and every line it cites is a click away."
+                + (host.embedded() ? "</html>" : "<br><span style='font-size:90%'>"
+                + "In beta: tell us what works and what doesn't (Help → Report a Bug or Suggest a Feature…).</span></html>"));
         hello.setIcon(Icons.of("sparkles", ChatColors.accent(), 24));
         hello.setIconTextGap(10);
         hello.setAlignmentX(LEFT_ALIGNMENT);
@@ -875,7 +951,8 @@ final class ChatPanel extends JPanel {
         List<String> services = catalog == null ? List.of()
                 : catalog.entries().stream().map(e -> e.service().name()).filter(n -> !n.isEmpty()).toList();
         int turn = 0;
-        for (String q : suggested(host.openLogs(), host.chosenLines() != null, services)) {
+        List<OpenLog> open = host.knowsShown() ? host.openLogs() : List.of();
+        for (String q : suggested(open, host.chosenLines() != null, services)) {
             JButton b = new JButton(q, Icons.of("message-square", ChatColors.turn(turn++), 14));
             b.setName("example");
             b.setAlignmentX(LEFT_ALIGNMENT);
@@ -896,6 +973,9 @@ final class ChatPanel extends JPanel {
         suggestions.add(setUp);
         suggestions.add(Box.createVerticalStrut(6));
         for (Setting st : settingsShown(services, service.options(), (ChatEngine.Model) model.getSelectedItem())) {
+            if (st.action().equals("locations") && !host.offers(LOCATIONS)) {
+                continue; // where logs are: Logsift's Log Locations
+            }
             suggestions.add(setting(st));
             suggestions.add(Box.createVerticalStrut(6));
         }
@@ -1019,6 +1099,7 @@ final class ChatPanel extends JPanel {
 
     private void connected(ChatService.State s) {
         state = s;
+        fireReady(s.ready());
         if (!s.ready()) {
             showProblem(s.problem(), s.canSignIn());
             return;
@@ -1047,10 +1128,11 @@ final class ChatPanel extends JPanel {
 
     /** Whether Claude Code answers (Settings → Assistant), else GitHub Copilot. */
     private boolean claude() {
-        return logsift.chat.ChatSettings.CLAUDE.equals(service.settings().engineOrDefault());
+        return logsift.chat.ChatSettings.CLAUDE.equals(service.engine());
     }
 
-    private String engineName() {
+    @Override
+    public String engineName() {
         return claude() ? "Claude Code" : "GitHub Copilot";
     }
 
@@ -1334,7 +1416,8 @@ final class ChatPanel extends JPanel {
     // ---------------------------------------------------------------- chats
 
     /** A new chat: stored only once something is asked. */
-    void newChat() {
+    @Override
+    public void newChat() {
         if (busy) {
             return;
         }
@@ -1422,7 +1505,7 @@ final class ChatPanel extends JPanel {
                 }
             });
         }
-        ChatAuditWindow.open(this, store, (chatId, seq) -> {
+        ChatAuditWindow.open(this, service, store, prefs, (chatId, seq) -> {
             host.showChat();
             openChat(chatId, seq);
         }, host::openSettings);
@@ -1437,7 +1520,7 @@ final class ChatPanel extends JPanel {
 
     private void showHistory() {
         if (roomy()) {
-            PREFS.putBoolean("sidebar", !sidebarBox.isVisible());
+            prefs.putBoolean("sidebar", !sidebarBox.isVisible());
             showSidebar();
             return;
         }
@@ -1484,7 +1567,7 @@ final class ChatPanel extends JPanel {
         if (m == null) {
             return;
         }
-        String context = context();
+        String context = questionContext();
         if (chat == null) {
             List<OpenLog> logs = host.openLogs();
             chat = store.create(ChatSession.title(q), m.id(), logs.isEmpty() ? null : logs.get(0).where());
@@ -1494,14 +1577,26 @@ final class ChatPanel extends JPanel {
         }
         chatNow = chat.id();
         logsift.agent.Workspace ws = host.workspace();
-        ws.setGate(gate.files());
-        ws.setAnswerCap(ANSWER_CAP);
+        boolean embedded = host.embedded();
+        if (!embedded) {
+            ws.setGate(gate.files());
+            ws.setAnswerCap(ANSWER_CAP);
+        }
         if (session == null) {
-            // Settings → Agents → Let agents change things, as it is when this chat starts
-            ws.setChangesAllowed(logsift.agent.AgentSettings.load(AppState.home()).allowChanges());
-            session = new ChatSession(store, state.engine(), chat, ChatTools.of(logsift.agent.ToolCall.offered(
-                    logsift.agent.LogTools.all(), host.workspace()), host.workspace()), logsift.chat.ChatInstructions.text(service.options(), host.catalog()), m.id(), (String) effort.getSelectedItem(),
-                    view());
+            List<ChatEngine.ToolSpec> tools;
+            if (embedded) {
+                // a program's tools, maybe its own model's too: the assistant's gate and cap for its calls only,
+                // and changes as the program's tools allow them
+                tools = ChatTools.of(logsift.agent.ToolCall.offered(logsift.agent.LogTools.all(), ws), ws,
+                        host.gate(gate.files()), ANSWER_CAP);
+            } else {
+                // Settings → Agents → Let agents change things, as it is when this chat starts
+                ws.setChangesAllowed(logsift.agent.AgentSettings.load(this.context.home()).allowChanges());
+                tools = ChatTools.of(logsift.agent.ToolCall.offered(logsift.agent.LogTools.all(), ws), ws);
+            }
+            session = new ChatSession(store, state.engine(), chat, tools,
+                    logsift.chat.ChatInstructions.text(service.options(), host.catalog()), m.id(),
+                    (String) effort.getSelectedItem(), view());
         }
         session.keepSent(service.audit().keepSent());
         showCard("chat");
@@ -1509,6 +1604,7 @@ final class ChatPanel extends JPanel {
         dropLines = false;
         busy = true; // until the session says otherwise
         updateSend();
+        told(true);
         working.start();
         ChatSession s = session;
         // the window's logs by handle, kept with the question: its answer's links open these files later on
@@ -1558,6 +1654,7 @@ final class ChatPanel extends JPanel {
                         refreshCredits(null);
                         service.quota().thenAccept(q -> SwingUtilities.invokeLater(() -> refreshCredits(q)));
                     }
+                    told(b);
                 });
             }
 
@@ -1569,6 +1666,21 @@ final class ChatPanel extends JPanel {
                 });
             }
         };
+    }
+
+    /** Whether listeners were told it answers. */
+    private boolean answeringTold;
+
+    /** Tells listeners (and the host, when an answer is done) once per change. */
+    private void told(boolean answering) {
+        if (answering == answeringTold) {
+            return;
+        }
+        answeringTold = answering;
+        fireAnswering(answering);
+        if (!answering) {
+            host.answered(chat == null ? title.getText() : chat.title());
+        }
     }
 
     /** What the assistant is doing, by what just changed in the chat (null: as it was). */
@@ -1595,7 +1707,7 @@ final class ChatPanel extends JPanel {
      * What goes before the question for the model: the open logs by handle (the shown one first)
      * and the lines chosen. Not shown in the chat.
      */
-    String context() {
+    String questionContext() {
         String now = service.options().now() ? logsift.chat.ChatInstructions.now(java.time.ZonedDateTime.now()) : null;
         String window = window();
         String c = now == null ? window : window == null ? now : now + "\n" + window;
@@ -1631,6 +1743,16 @@ final class ChatPanel extends JPanel {
         if (logs.isEmpty()) {
             return null;
         }
+        if (!host.knowsShown()) {
+            // a program that doesn't say which log is in front: the logs it shares, none as shown
+            StringBuilder b = new StringBuilder("[Logsift window] Open:");
+            for (OpenLog l : logs) {
+                b.append(' ').append(l.handle()).append(" = ").append(l.name()).append(" (")
+                        .append(String.format("%,d", l.lines())).append(l.table() ? " rows" : " lines").append(");");
+            }
+            b.setLength(b.length() - 1);
+            return b.append('.').toString();
+        }
         StringBuilder b = new StringBuilder("[Logsift window] ");
         if (!dropLog) {
             OpenLog s = logs.get(0);
@@ -1664,6 +1786,9 @@ final class ChatPanel extends JPanel {
         }
         model.setEnabled(ready);
         effort.setEnabled(ready && effort.getItemCount() > 0);
+        if (actions != null) {
+            actions.update();
+        }
     }
 
     // ---------------------------------------------------------------- context chips
@@ -1684,7 +1809,7 @@ final class ChatPanel extends JPanel {
         }
         lastContextKey = key;
         chips.removeAll();
-        if (!logs.isEmpty() && !dropLog) {
+        if (!logs.isEmpty() && !dropLog && host.knowsShown()) {
             chips.add(chip(logs.get(0).name(), "The assistant is told this log is shown. Click × to leave it out.",
                     () -> dropLog = true));
             if (lines != null && !dropLines) {
@@ -1935,7 +2060,7 @@ final class ChatPanel extends JPanel {
         }
         String file = logFile(tool, h);
         java.nio.file.Path p = file == null ? null : logsift.chat.ChatHandles.openable(file);
-        return new ChatGcCard(p, () -> host.gcCharts(h, file), line -> {
+        return new ChatGcCard(p, host.offers(GC_CHARTS) ? () -> host.gcCharts(h, file) : null, line -> {
             if (p != null) {
                 host.openFile(p, line + 1);
             }
@@ -1976,24 +2101,127 @@ final class ChatPanel extends JPanel {
     }
 
     /** Focus on the question box. */
-    void focusInput() {
+    @Override
+    public void focusInput() {
         input.requestFocusInWindow();
     }
 
     /** Puts a question in the box (from a menu: "Ask about these lines"). */
-    void prefill(String q) {
+    @Override
+    public void prefill(String q) {
         input.setText(q);
         input.requestFocusInWindow();
     }
 
-    void close() {
+    @Override
+    public boolean ask(String q) {
+        if (closed || q == null || q.isBlank()) {
+            return false;
+        }
+        input.setText(q);
+        if (!isReady() || busy) {
+            input.requestFocusInWindow();
+            return false; // waits in the box
+        }
+        sendOrStop();
+        return busy;
+    }
+
+    @Override
+    public void stop() {
+        if (busy) {
+            sendOrStop();
+        }
+    }
+
+    @Override
+    public boolean isReady() {
+        return state != null && state.ready();
+    }
+
+    @Override
+    public boolean isAnswering() {
+        return busy;
+    }
+
+    @Override
+    public LogsiftContext context() {
+        return context;
+    }
+
+    @Override
+    public AssistantViewActions actions() {
+        return actions;
+    }
+
+    @Override
+    public boolean isClosed() {
+        return closed;
+    }
+
+    private boolean closed;
+
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        gate.cancel();
         service.removeEngineChanged(engineChanged);
         contextTimer.stop();
         working.stop();
         closeSession();
+        if (actions != null) {
+            actions.update();
+        }
+        fireClosed();
+        host.closed();
+    }
+
+    /** A word in the status line (a link that couldn't open). */
+    void say(String text) {
+        status.setText(text);
+    }
+
+    // ---------------------------------------------------------------- for the actions
+
+    boolean hasQuestion() {
+        return !input.getText().isBlank();
+    }
+
+    void sendForActions() {
+        if (!busy) {
+            sendOrStop();
+        }
+    }
+
+    void showChats() {
+        showHistory();
+    }
+
+    void openSettingsForActions() {
+        host.openSettings();
+    }
+
+    void stepText(int by) {
+        ChatFonts.step(service, by);
     }
 
     // ---------------------------------------------------------------- for tests
+
+    ChatService serviceForTest() {
+        return service;
+    }
+
+    JButton moveButtonForTest() {
+        return move;
+    }
+
+    /** What a tool's row offers here. */
+    List<String> toolActionsForTest(ChatMessage tool) {
+        return new ChatEntryView(tool, transcriptActions).toolActions();
+    }
 
     void linkForTest(String href) {
         openLink(null, href);

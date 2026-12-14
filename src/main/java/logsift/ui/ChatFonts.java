@@ -6,8 +6,6 @@ import java.awt.Container;
 import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.event.ContainerEvent;
-import java.util.Collections;
-import java.util.Set;
 import java.util.WeakHashMap;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
@@ -29,12 +27,18 @@ final class ChatFonts {
     /** The font it was given here: when it differs, the code chose another one since. */
     private static final String SET = "logsift.chatFont.set";
 
-    private static final Set<Component> ROOTS = Collections.newSetFromMap(new WeakHashMap<>());
+    /** Each assistant followed, with the service whose size it has (an embedded one has its own). */
+    private static final java.util.Map<Component, ChatService> ROOTS = new WeakHashMap<>();
     private static boolean listening;
 
-    /** Sizes {@code root} and everything put in it from now on. */
+    /** Sizes {@code root} and everything put in it from now on, at the app's size. */
     static void follow(JComponent root) {
-        ROOTS.add(root);
+        follow(root, ChatService.get());
+    }
+
+    /** Sizes {@code root} and everything put in it from now on, at the size {@code service} keeps. */
+    static void follow(JComponent root, ChatService service) {
+        ROOTS.put(root, service);
         if (!listening) {
             listening = true;
             Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
@@ -47,17 +51,22 @@ final class ChatFonts {
     }
 
     private static void added(Component c) {
-        for (Component root : ROOTS) {
+        for (java.util.Map.Entry<Component, ChatService> e : new java.util.ArrayList<>(ROOTS.entrySet())) {
+            Component root = e.getKey();
             if (root != null && SwingUtilities.isDescendingFrom(c, root)) {
-                apply(c);
+                apply(c, e.getValue());
                 return;
             }
         }
     }
 
-    /** The size chosen, in points. */
+    /** The size chosen, in points (the app's). */
     static int size() {
-        return ChatService.get().options().textSize();
+        return size(ChatService.get());
+    }
+
+    static int size(ChatService service) {
+        return service.options().textSize();
     }
 
     /** The window's own text size, which the assistant's code sizes its fonts from. */
@@ -66,13 +75,20 @@ final class ChatFonts {
         return f == null ? 13f : f.getSize2D();
     }
 
-    /** One step bigger (+1) or smaller (-1), kept for next time. */
+    /** One step bigger (+1) or smaller (-1), kept for next time (the app's). */
     static void step(int by) {
-        set(size() + by);
+        step(ChatService.get(), by);
+    }
+
+    static void step(ChatService s, int by) {
+        set(s, size(s) + by);
     }
 
     static void set(int size) {
-        ChatService s = ChatService.get();
+        set(ChatService.get(), size);
+    }
+
+    static void set(ChatService s, int size) {
         ChatInstructions.Options o = s.options().withTextSize(size);
         if (o.textSize() != s.options().textSize()) {
             s.saveOptions(o);
@@ -82,9 +98,10 @@ final class ChatFonts {
 
     /** The size changed (or the theme): everything followed is sized again. */
     static void changed() {
-        for (Component root : ROOTS.toArray(new Component[0])) {
+        for (java.util.Map.Entry<Component, ChatService> e : new java.util.ArrayList<>(ROOTS.entrySet())) {
+            Component root = e.getKey();
             if (root != null) {
-                apply(root);
+                apply(root, e.getValue());
                 root.revalidate();
                 root.repaint();
             }
@@ -92,7 +109,11 @@ final class ChatFonts {
     }
 
     static void apply(Component c) {
-        float delta = size() - uiSize();
+        apply(c, ChatService.get());
+    }
+
+    static void apply(Component c, ChatService service) {
+        float delta = size(service) - uiSize();
         apply(c, delta);
     }
 

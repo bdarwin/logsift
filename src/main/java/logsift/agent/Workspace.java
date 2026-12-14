@@ -96,7 +96,7 @@ public final class Workspace implements AutoCloseable {
         }
         Path realParent = options.scope().check(parent);
         Path real = realParent.resolve(abs.getFileName());
-        Gate g = gate;
+        Gate g = gate();
         if (g != null) {
             g.allowChange(what + " " + abs.getFileName(), real);
         }
@@ -114,7 +114,7 @@ public final class Workspace implements AutoCloseable {
         if (!changesAllowed()) {
             throw new Tool.Failure(CHANGES_OFF);
         }
-        Gate g = gate;
+        Gate g = gate();
         if (g != null) {
             g.allowChange(what, null);
         }
@@ -169,6 +169,32 @@ public final class Workspace implements AutoCloseable {
         gate = g;
     }
 
+    /** A caller's own gate and answer cap, for its calls only (an assistant sharing a program's tools). */
+    private final ThreadLocal<Gate> callerGate = new ThreadLocal<>();
+    private final ThreadLocal<Integer> callerCap = new ThreadLocal<>();
+
+    private Gate gate() {
+        Gate own = callerGate.get();
+        return own != null ? own : gate;
+    }
+
+    /**
+     * Runs {@code call} on this thread with its own gate and answer cap, leaving the workspace's
+     * for everyone else's calls: an assistant asks in its chat, the program's own model as before.
+     */
+    public <T> T callAs(Gate g, int cap, java.util.function.Supplier<T> call) {
+        Gate gateWas = callerGate.get();
+        Integer capWas = callerCap.get();
+        callerGate.set(g);
+        callerCap.set(Math.max(500, Math.min(cap, HARD_MAX_CHARS)));
+        try {
+            return call.get();
+        } finally {
+            callerGate.set(gateWas);
+            callerCap.set(capWas);
+        }
+    }
+
     /** Said when nobody can be asked. */
     public static final String CANT_ASK = "This needs the person's OK, and they can't be asked here (their agent "
             + "can't show Logsift's question, and Logsift's window isn't open): ask them to open Logsift, which then "
@@ -179,7 +205,7 @@ public final class Workspace implements AutoCloseable {
 
     /** Asks the person's OK for something that touches a running program; a no is a {@link Tool.Failure}. */
     public void approve(String what, String key, String detail) throws Tool.Failure, InterruptedException {
-        Gate g = gate;
+        Gate g = gate();
         if (g == null) {
             throw new Tool.Failure(CANT_ASK + what + ".");
         }
@@ -246,7 +272,8 @@ public final class Workspace implements AutoCloseable {
     }
 
     public int answerCap() {
-        return answerCap;
+        Integer own = callerCap.get();
+        return own != null ? own : answerCap;
     }
 
     /**
@@ -260,7 +287,7 @@ public final class Workspace implements AutoCloseable {
             return p.toAbsolutePath().normalize(); // downloaded or written for this session, in Logsift's own folder
         }
         Path real = options.scope().check(p);
-        Gate g = gate;
+        Gate g = gate();
         if (g != null && !isKnown(p) && !isKnown(real)) {
             Path abs = p.toAbsolutePath().normalize();
             String name = abs.getFileName() == null ? abs.toString() : abs.getFileName().toString();
@@ -282,7 +309,7 @@ public final class Workspace implements AutoCloseable {
             return got;
         }
         java.net.URI u = logsift.core.UrlFetch.parse(url);
-        Gate g = gate;
+        Gate g = gate();
         if (g != null) {
             g.allowUrl("download " + u.getHost() + (u.getPath() == null ? "" : u.getPath()), url);
         }
@@ -669,7 +696,7 @@ public final class Workspace implements AutoCloseable {
     public String finish(String text, int maxChars) {
         AtomicLong masked = new AtomicLong();
         String s = masking.mask(text, masked);
-        int max = Math.max(500, Math.min(maxChars, answerCap));
+        int max = Math.max(500, Math.min(maxChars, answerCap()));
         StringBuilder out = new StringBuilder();
         if (s.length() > max) {
             int cut = s.lastIndexOf('\n', max);

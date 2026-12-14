@@ -440,6 +440,7 @@ final class ChatEntryView extends JPanel {
             l.add(OPEN_HEAP);
         }
         l.add(COPY);
+        l.removeIf(x -> !actions.offers(x));
         return l;
     }
 
@@ -578,6 +579,10 @@ final class ChatEntryView extends JPanel {
     }
 
     // ---------------------------------------------------------------- for tests
+
+    JEditorPane bodyForTest() {
+        return body;
+    }
 
     String bodyTextForTest() {
         try {

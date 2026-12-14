@@ -23,6 +23,9 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.plaf.metal.MetalLookAndFeel;
 import logsift.embed.LogsiftTools;
+import logsift.ui.AssistantView;
+import logsift.ui.AssistantViewActions;
+import logsift.ui.AssistantViewHost;
 import logsift.ui.LogViewer;
 import logsift.ui.LogViewerActions;
 import logsift.ui.LogViewerHost;
@@ -31,7 +34,8 @@ import logsift.ui.LogsiftContext;
 /**
  * A program of its own that shows logs with Logsift's viewer: a plain window in Swing's own look
  * (Metal), its own folder for what the viewers remember, the viewer's actions in its menus and
- * toolbar, and Logsift's tools seeing the same logs.
+ * toolbar, Logsift's tools seeing the same logs, and Logsift's assistant beside them (asking the
+ * person's own GitHub Copilot or Claude Code only when they ask a question).
  *
  * <pre>
  *   ./gradlew embedDemo                                 (a sample log)
@@ -45,13 +49,15 @@ public final class EmbedDemo {
     private static JTabbedPane tabs;
     private static LogsiftContext context;
     private static LogsiftTools tools;
+    private static AssistantView assistant;
+    private static JSplitPane withAssistant;
     private static final JLabel status = new JLabel(" ");
 
     public static void main(String[] args) throws Exception {
         Path home = Path.of(args.length > 1 ? args[1] : "build/embed-demo/home").toAbsolutePath();
         Path log = args.length > 0 ? Path.of(args[0]) : sample(home.resolveSibling("sample.log"));
         context = LogsiftContext.of(home);                      // the program's own folder
-        tools = LogsiftTools.builder().home(home).client("embed demo").build();
+        tools = LogsiftTools.builder().home(home).root(log.toAbsolutePath().getParent()).client("embed demo").build();
         SwingUtilities.invokeLater(() -> {
             // Logsift's look by default; -Plook=metal shows the viewer in a program's own look
             if ("metal".equals(System.getProperty("look"))) {
@@ -66,11 +72,16 @@ public final class EmbedDemo {
             JFrame f = new JFrame("Office Tool — Logsift viewer demo");
             f.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             tabs = new JTabbedPane();
-            f.add(tabs, BorderLayout.CENTER);
+            // the assistant at the right of the logs, with the same context and tools
+            assistant = AssistantView.builder(context).tools(tools).host(ASSISTANT_HOST).build();
+            withAssistant = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tabs, assistant);
+            withAssistant.setResizeWeight(1);
+            f.add(withAssistant, BorderLayout.CENTER);
             f.add(status, BorderLayout.SOUTH);
             f.addWindowListener(new java.awt.event.WindowAdapter() {
                 @Override
                 public void windowClosed(java.awt.event.WindowEvent e) {
+                    assistant.close();
                     new ArrayList<>(viewers).forEach(LogViewer::close);
                     tools.close();
                 }
@@ -80,7 +91,7 @@ public final class EmbedDemo {
             tabs.addChangeListener(e -> {
                 LogViewer shown = shown();
                 if (shown != null) {
-                    f.setJMenuBar(menus(shown.actions()));
+                    f.setJMenuBar(menus(shown.actions(), assistant.actions()));
                     if (bar[0] != null) {
                         f.remove(bar[0]);
                     }
@@ -90,14 +101,57 @@ public final class EmbedDemo {
                 }
             });
             openTab(log);
-            f.setSize(new Dimension(1200, 800));
+            f.setSize(new Dimension(1500, 860));
             f.setLocationByPlatform(true);
             f.setVisible(true);
+            withAssistant.setDividerLocation(1500 - 480);
         });
     }
 
-    /** What the viewer may ask of this program: here, opening another log and placing a split. */
+    /** What the assistant may ask of this program: the log shown, bringing a log forward, hiding. */
+    private static final AssistantViewHost ASSISTANT_HOST = new AssistantViewHost() {
+        @Override
+        public LogViewer shownViewer() {
+            return shown();
+        }
+
+        @Override
+        public void showViewer(LogViewer viewer) {
+            for (int i = 0; i < tabs.getTabCount(); i++) {
+                java.awt.Component c = tabs.getComponentAt(i);
+                if (c == viewer || c instanceof JSplitPane sp && sp.getLeftComponent() == viewer) {
+                    tabs.setSelectedIndex(i);
+                }
+            }
+        }
+
+        @Override
+        public void openFile(Path file, long line) {
+            LogViewer v = openTab(file);
+            if (v != null && line > 0) {
+                v.goToLine(line);
+            }
+        }
+
+        @Override
+        public void hide(AssistantView view) {
+            withAssistant.setDividerLocation(1.0); // folded away; the Assistant menu brings it back
+        }
+
+        @Override
+        public void answered(AssistantView view, String chat) {
+            status.setText("The assistant answered in “" + chat + "”");
+        }
+    };
+
+    /** What the viewer may ask of this program: here, opening another log, placing a split, the assistant. */
     private static final LogViewerHost HOST = new LogViewerHost() {
+        @Override
+        public void askAssistant(LogViewer viewer, String question) {
+            showAssistant();
+            assistant.prefill(question);
+        }
+
         @Override
         public void openAt(Path file, long line) {
             LogViewer v = openTab(file);
@@ -170,7 +224,14 @@ public final class EmbedDemo {
         });
     }
 
-    private static JMenuBar menus(LogViewerActions a) {
+    /** The assistant back in view, if it was folded away. */
+    private static void showAssistant() {
+        if (withAssistant.getWidth() - withAssistant.getDividerLocation() < 200) {
+            withAssistant.setDividerLocation(withAssistant.getWidth() - 480);
+        }
+    }
+
+    private static JMenuBar menus(LogViewerActions a, AssistantViewActions ai) {
         JMenuBar bar = new JMenuBar();
         JMenu edit = new JMenu("Edit");
         edit.add(a.find());
@@ -195,6 +256,22 @@ public final class EmbedDemo {
         go.add(a.nextBookmark());
         go.add(a.previousBookmark());
         bar.add(go);
+        JMenu chat = new JMenu("Assistant");
+        javax.swing.JMenuItem ask = new javax.swing.JMenuItem("Ask the Assistant…");
+        ask.setAccelerator(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_I,
+                java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+        ask.addActionListener(e -> {
+            showAssistant();
+            ai.focusInput().actionPerformed(e);
+        });
+        chat.add(ask);
+        chat.add(ai.newChat());
+        chat.add(ai.stop());
+        chat.add(ai.chats());
+        chat.addSeparator();
+        chat.add(ai.settings());
+        chat.add(ai.audit());
+        bar.add(chat);
         return bar;
     }
 

@@ -47,6 +47,11 @@ final class ChatTranscript extends JPanel implements Scrollable {
             return 0;
         }
 
+        /** Whether a tool's action ({@link ChatEntryView#SHOW_GC}…) can be done here. */
+        default boolean offers(String action) {
+            return true;
+        }
+
         /** Whether answers can be rated here. */
         default boolean judges() {
             return false;

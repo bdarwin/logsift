@@ -3706,7 +3706,7 @@ class VisualTest {
             return null;
         });
         assertEquals("Why is @payments.log ", onEdt(() -> chat.inputForTest().getText()));
-        String withNamed = onEdt(chat::context);
+        String withNamed = onEdt(chat::questionContext);
         assertTrue(withNamed.contains("[Named] @payments.log = log:"), withNamed);
         // a thread dump is always asked for, with what it does to the program; for this chat, once
         logsift.agent.Workspace.Gate jvmGate = onEdt(() -> gate.files());
@@ -4263,7 +4263,7 @@ class VisualTest {
                 return null;
             });
             assertSame(chat, onEdt(() -> w.tabsForTest().getSelectedComponent()));
-            String context = onEdt(chat::context);
+            String context = onEdt(chat::questionContext);
             assertTrue(context.contains("Shown: log:") && context.contains("= app.log") && context.contains("lines 2-3"),
                     context);
             onEdt(() -> {

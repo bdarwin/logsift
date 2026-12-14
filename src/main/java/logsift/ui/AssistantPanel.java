@@ -52,16 +52,31 @@ final class AssistantPanel extends JPanel {
      * @param placed        called when the chat should move to where it now opens
      */
     AssistantPanel(ChatService service, Supplier<LogCatalog> catalog, Runnable openLocations, Runnable placed) {
+        this(service, catalog, openLocations, placed, true);
+    }
+
+    /** Whether it's Logsift's own Settings (else an assistant in another program: no placing, its engines only). */
+    private final boolean app;
+
+    /**
+     * @param openLocations opens Log Locations for Agents (null: not offered)
+     * @param app           Logsift's own Settings; false: an assistant in another program
+     */
+    AssistantPanel(ChatService service, Supplier<LogCatalog> catalog, Runnable openLocations, Runnable placed,
+                   boolean app) {
         super(new BorderLayout(0, 10));
         this.service = service;
         this.catalog = catalog;
         this.openLocations = openLocations;
-        this.placed = placed;
+        this.placed = placed == null ? () -> { } : placed;
+        this.app = app;
         setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
-        JLabel intro = new JLabel("<html>The <b>assistant</b> (" + (UiKit.isMac() ? "⌘I" : "Ctrl+I") + ") is "
+        JLabel intro = new JLabel(app ? "<html>The <b>assistant</b> (" + (UiKit.isMac() ? "⌘I" : "Ctrl+I") + ") is "
                 + "GitHub Copilot or Claude Code in Logsift's window: it reads the open logs, and your services' logs, "
                 + "with Logsift's tools, and only reads. Your own subscription pays for what it reads and writes, in "
-                + "tokens.</html>");
+                + "tokens.</html>"
+                : "<html>The <b>assistant</b> reads the open logs with Logsift's tools. Your own subscription pays for "
+                + "what it reads and writes, in tokens.</html>");
         add(intro, BorderLayout.NORTH);
         JPanel center = new Fit();
         center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
@@ -102,7 +117,14 @@ final class AssistantPanel extends JPanel {
             c.setAlignmentX(LEFT_ALIGNMENT);
             p.add(c);
         }
-        boolean isClaude = logsift.chat.ChatSettings.CLAUDE.equals(service.settings().engineOrDefault());
+        // a program may allow only one of them
+        copilot.setVisible(service.allows(logsift.chat.ChatSettings.COPILOT));
+        claude.setVisible(service.allows(logsift.chat.ChatSettings.CLAUDE));
+        if (!copilot.isVisible() || !claude.isVisible()) {
+            note.setText(copilot.isVisible() ? "<html>GitHub Copilot, signed in as you.</html>"
+                    : "<html>Claude Code: your own claude program on this computer, signed in as you.</html>");
+        }
+        boolean isClaude = logsift.chat.ChatSettings.CLAUDE.equals(service.engine());
         (isClaude ? claude : copilot).setSelected(true);
         copilot.addActionListener(e -> service.saveSettings(service.settings().withEngine(logsift.chat.ChatSettings.COPILOT)));
         claude.addActionListener(e -> service.saveSettings(service.settings().withEngine(logsift.chat.ChatSettings.CLAUDE)));
@@ -118,7 +140,7 @@ final class AssistantPanel extends JPanel {
     }
 
     private JPanel where() {
-        JPanel p = section("Where it opens");
+        JPanel p = section(app ? "Where it opens" : "Text");
         ButtonGroup g = new ButtonGroup();
         g.add(inTab);
         g.add(beside);
@@ -139,13 +161,14 @@ final class AssistantPanel extends JPanel {
         size.setMaximumSize(new Dimension(Integer.MAX_VALUE, size.getPreferredSize().height));
         for (JComponent c : List.of(inTab, beside, window, atStart, size)) {
             c.setAlignmentX(LEFT_ALIGNMENT);
+            c.setVisible(app || c == size); // in another program, it's where that program puts it
             p.add(c);
         }
         textSize.setName("assistantTextSize");
         textSize.setToolTipText("The size of the assistant's answers and questions, apart from the logs' font");
         textSize.addChangeListener(e -> {
             if (!loading) {
-                ChatFonts.set((Integer) textSize.getValue());
+                ChatFonts.set(service, (Integer) textSize.getValue());
             }
         });
         inTab.setName("assistantInTab");
@@ -231,14 +254,16 @@ final class AssistantPanel extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         buttons.setOpaque(false);
         buttons.setAlignmentX(LEFT_ALIGNMENT);
-        JButton locations = new JButton("Log Locations…", Icons.of("folder-open"));
-        locations.setToolTipText("Tell it where each service writes its logs, and what each file holds");
-        locations.addActionListener(e -> {
-            openLocations.run();
-            showParts();
-        });
-        buttons.add(locations);
-        buttons.add(Box.createHorizontalStrut(6));
+        if (openLocations != null) {
+            JButton locations = new JButton("Log Locations…", Icons.of("folder-open"));
+            locations.setToolTipText("Tell it where each service writes its logs, and what each file holds");
+            locations.addActionListener(e -> {
+                openLocations.run();
+                showParts();
+            });
+            buttons.add(locations);
+            buttons.add(Box.createHorizontalStrut(6));
+        }
         JButton all = new JButton("Show Everything It's Told…");
         all.setName("assistantPreviewAll");
         all.addActionListener(e -> preview("What the assistant is told",
@@ -437,7 +462,7 @@ final class AssistantPanel extends JPanel {
     /** What the audit (View → Assistant Audit) keeps, and what it flags. */
     private JPanel audit() {
         JPanel p = section("Audit");
-        p.add(wrapped("View → Assistant Audit lists every question with what answering it took: the model's calls, "
+        p.add(wrapped((app ? "View → Assistant Audit" : "The audit (the clipboard button above the chat)") + " lists every question with what answering it took: the model's calls, "
                 + "each tool and the size of its answer, the tokens, the time and the cost. It flags what looks wrong or "
                 + "wasted, and keeps your verdict on each answer (the buttons under it). It reads the chats as they are "
                 + "kept: it costs no tokens.", false));

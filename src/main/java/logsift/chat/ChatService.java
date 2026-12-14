@@ -61,18 +61,26 @@ public final class ChatService {
      * Copilot's folder is the person's own (~/.copilot), where its sign-in is. With no runtime of
      * its own (a build without it), an installed copilot program, as gh copilot leaves it too.
      */
-    public static final EngineFactory COPILOT = (settings, home) -> {
-        // logsift.copilotHome: another folder for Copilot's own (its sign-in), to try signing in apart from ~/.copilot
-        String own = System.getProperty("logsift.copilotHome");
-        Path copilotHome = own == null || own.isBlank() ? null : Path.of(own);
-        Path work = home.resolve("chat").resolve("work");
-        boolean chosen = settings.copilot() != null && !settings.copilot().isBlank();
-        if (!chosen && CopilotLocator.bundled()) {
-            return new CopilotEngine(null, copilotHome, work);
-        }
-        Path cli = CopilotLocator.find(settings.copilot());
-        return cli == null ? null : new CopilotEngine(cli, copilotHome, work);
-    };
+    public static final EngineFactory COPILOT = copilot(null);
+
+    /**
+     * Copilot as {@link #COPILOT}, keeping its own files (its sign-in) in {@code copilotHome}
+     * (null: the person's own, or the folder the system property {@code logsift.copilotHome} names).
+     */
+    public static EngineFactory copilot(Path copilotHome) {
+        return (settings, home) -> {
+            // logsift.copilotHome: another folder for Copilot's own (its sign-in), to try signing in apart from ~/.copilot
+            String own = System.getProperty("logsift.copilotHome");
+            Path folder = copilotHome != null ? copilotHome : own == null || own.isBlank() ? null : Path.of(own);
+            Path work = home.resolve("chat").resolve("work");
+            boolean chosen = settings.copilot() != null && !settings.copilot().isBlank();
+            if (!chosen && CopilotLocator.bundled()) {
+                return new CopilotEngine(null, folder, work);
+            }
+            Path cli = CopilotLocator.find(settings.copilot());
+            return cli == null ? null : new CopilotEngine(cli, folder, work);
+        };
+    }
 
     /** Claude: the person's own claude program, signed in with their Claude account. */
     public static final EngineFactory CLAUDE = (settings, home) -> {
@@ -100,6 +108,10 @@ public final class ChatService {
     private static ChatService instance;
 
     private final Path home;
+    /** How this one makes its assistant (null: the app's, {@link #factory}). */
+    private final EngineFactory own;
+    /** The one assistant allowed ({@link ChatSettings#COPILOT} or {@link ChatSettings#CLAUDE}), or null: either. */
+    private final String only;
     private final ExecutorService work = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "logsift-chat");
         t.setDaemon(true);
@@ -111,8 +123,52 @@ public final class ChatService {
     private CompletableFuture<State> state;
 
     private ChatService(Path home) {
+        this(home, null, null);
+    }
+
+    private ChatService(Path home, EngineFactory own, String only) {
         this.home = home;
+        this.own = own;
+        this.only = only;
         this.settings = ChatSettings.load(home);
+    }
+
+    /**
+     * An assistant of its own, for a program that embeds Logsift: its chats and settings in
+     * {@code home}, apart from the app's. Close it when done.
+     *
+     * @param only        the one assistant allowed ({@link ChatSettings#COPILOT}, {@link ChatSettings#CLAUDE}),
+     *                    or null for the one chosen in its settings
+     * @param copilotHome Copilot's own folder (its sign-in), or null for the person's own
+     */
+    public static ChatService open(Path home, String only, Path copilotHome) {
+        EngineFactory cop = copilot(copilotHome);
+        EngineFactory f = new EngineFactory() {
+            private boolean claude(ChatSettings s) {
+                return ChatSettings.CLAUDE.equals(only != null ? only : s.engineOrDefault());
+            }
+
+            @Override
+            public ChatEngine make(ChatSettings s, Path h) {
+                return (claude(s) ? CLAUDE : cop).make(s, h);
+            }
+
+            @Override
+            public String missing(ChatSettings s) {
+                return claude(s) ? CHOSEN.missing(s.withEngine(ChatSettings.CLAUDE)) : cop.missing();
+            }
+        };
+        return new ChatService(home, f, only);
+    }
+
+    /** Which assistant answers: {@link ChatSettings#COPILOT} or {@link ChatSettings#CLAUDE}. */
+    public synchronized String engine() {
+        return only != null ? only : settings.engineOrDefault();
+    }
+
+    /** Whether this assistant may be chosen here. */
+    public boolean allows(String engine) {
+        return only == null || only.equals(engine);
     }
 
     /** The app's assistant. */
@@ -269,7 +325,8 @@ public final class ChatService {
 
     private State connect() {
         ChatSettings s = settings();
-        EngineFactory f = factory;
+        // tests put their own for every service; else a program's own, or the app's
+        EngineFactory f = factory != CHOSEN || own == null ? factory : own;
         ChatEngine e;
         try {
             e = f.make(s, home);
