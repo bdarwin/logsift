@@ -147,10 +147,21 @@ class ThemeModuleTest {
             javax.swing.UIManager.setLookAndFeel(was);
         }
         assertEquals("Inter", inter.getFamily(), "Label.font: " + inter + ", fonts: " + interFamilies());
-        assertFalse(inter.canDisplay('▾'));
-        assertEquals("Format: CSV ⌄", LogsiftTheme.displayable("Format: CSV ▾", inter));
-        assertEquals("id  ×", LogsiftTheme.displayable("id  ✕", inter));
-        assertEquals("Columns", LogsiftTheme.displayable("▥ Columns", inter));
+        // The look's font may borrow symbols from other fonts (Windows, Linux) or not (macOS):
+        // either way what it's given to draw, it can draw.
+        for (String t : List.of("Format: CSV ▾", "id  ✕", "▥ Columns", "a ∗ b ⋯")) {
+            String shown = LogsiftTheme.displayable(t, inter);
+            assertTrue(inter.canDisplayUpTo(shown) < 0, t + " shows as " + shown + " in " + inter);
+        }
+        // Inter itself, with no borrowing, lacks ▾ and ✕: they're swapped for ones it has.
+        Font bare;
+        try (var in = com.formdev.flatlaf.fonts.inter.FlatInterFont.class.getResourceAsStream("Inter-Regular.otf")) {
+            bare = Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(12f);
+        }
+        assertFalse(bare.canDisplay('▾'));
+        assertEquals("Format: CSV ⌄", LogsiftTheme.displayable("Format: CSV ▾", bare));
+        assertEquals("id  ×", LogsiftTheme.displayable("id  ✕", bare));
+        assertEquals("Columns", LogsiftTheme.displayable("▥ Columns", bare));
         Font dialog = new Font(Font.DIALOG, Font.PLAIN, 12);
         String plain = "no symbols here";
         assertEquals(plain, LogsiftTheme.displayable(plain, inter));

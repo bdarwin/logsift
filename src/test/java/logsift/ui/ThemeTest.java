@@ -136,7 +136,10 @@ class ThemeTest {
     @Test
     void symbolsTheLooksFontLacks() {
         Theme.apply(Theme.Style.LOGSIFT, false);
-        assertEquals("Ignore ⌄", Theme.glyphs("Ignore ▾"), () -> "Inter has no ▾; Label.font: " + javax.swing.UIManager.getFont("Label.font"));
+        java.awt.Font label = javax.swing.UIManager.getFont("Label.font");
+        // macOS draws only Inter's own symbols, so ▾ is swapped; Windows and Linux borrow it from another font.
+        assertEquals(label.canDisplay('▾') ? "Ignore ▾" : "Ignore ⌄", Theme.glyphs("Ignore ▾"), "Label.font: " + label);
+        assertTrue(label.canDisplayUpTo(Theme.glyphs("Ignore ▾ ✕")) < 0, "what's drawn can be drawn in " + label);
         Theme.apply(Theme.Style.CLASSIC, false);
         assertEquals("Ignore ▾", Theme.glyphs("Ignore ▾"), "Classic: unchanged");
         assertEquals("a ∗ b", Theme.glyphs("a ∗ b", new java.awt.Font("JetBrains Mono", java.awt.Font.PLAIN, 12)));

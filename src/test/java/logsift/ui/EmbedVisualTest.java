@@ -170,17 +170,28 @@ class EmbedVisualTest {
         });
         Color bg = new Color(img.getRGB(r.x + r.width - 3, r.y + r.height - 3));
         int ink = 0;
-        for (int y = r.y; y < r.y + r.height; y += 2) {
-            for (int x = r.x; x < r.x + r.width; x += 2) {
+        int rowsWithInk = 0;
+        for (int y = r.y; y < r.y + r.height; y++) {
+            int inRow = 0;
+            for (int x = r.x; x < r.x + r.width; x++) {
                 Color c = new Color(img.getRGB(x, y));
                 int d = Math.abs(c.getRed() - bg.getRed()) + Math.abs(c.getGreen() - bg.getGreen())
                         + Math.abs(c.getBlue() - bg.getBlue());
                 if (d > 200) {
-                    ink++;
+                    inRow++;
                 }
             }
+            ink += inRow;
+            if (inRow >= 20) {
+                rowsWithInk++;
+            }
         }
-        assertTrue(ink > 2000, look + ": the log's text shows (" + ink + " dark-on-light pixels)");
+        // Text on most of the visible lines (each about 18 px), however small the font: a blank
+        // or unreadable view has next to none.
+        int lines = r.height / 18;
+        assertTrue(rowsWithInk > lines * 2 && ink > lines * 100,
+                look + ": the log's text shows (" + ink + " dark-on-light pixels in " + rowsWithInk + " pixel rows, "
+                        + lines + " lines)");
     }
 
     @Test
