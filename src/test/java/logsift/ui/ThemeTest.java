@@ -136,7 +136,7 @@ class ThemeTest {
     @Test
     void symbolsTheLooksFontLacks() {
         Theme.apply(Theme.Style.LOGSIFT, false);
-        assertEquals("Ignore ⌄", Theme.glyphs("Ignore ▾"), "Inter has no ▾");
+        assertEquals("Ignore ⌄", Theme.glyphs("Ignore ▾"), () -> "Inter has no ▾; Label.font: " + javax.swing.UIManager.getFont("Label.font"));
         Theme.apply(Theme.Style.CLASSIC, false);
         assertEquals("Ignore ▾", Theme.glyphs("Ignore ▾"), "Classic: unchanged");
         assertEquals("a ∗ b", Theme.glyphs("a ∗ b", new java.awt.Font("JetBrains Mono", java.awt.Font.PLAIN, 12)));

@@ -130,6 +130,11 @@ class ThemeModuleTest {
         }
     }
 
+    private static String interFamilies() {
+        return java.util.Arrays.stream(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames())
+                .filter(f -> f.toLowerCase(java.util.Locale.ROOT).contains("inter")).toList().toString();
+    }
+
     @Test
     void symbolsInterLacksAreSwapped() throws Exception {
         LookAndFeel was = javax.swing.UIManager.getLookAndFeel();
@@ -141,7 +146,7 @@ class ThemeModuleTest {
         } finally {
             javax.swing.UIManager.setLookAndFeel(was);
         }
-        assertEquals("Inter", inter.getFamily());
+        assertEquals("Inter", inter.getFamily(), "Label.font: " + inter + ", fonts: " + interFamilies());
         assertFalse(inter.canDisplay('▾'));
         assertEquals("Format: CSV ⌄", LogsiftTheme.displayable("Format: CSV ▾", inter));
         assertEquals("id  ×", LogsiftTheme.displayable("id  ✕", inter));

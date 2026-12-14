@@ -526,6 +526,7 @@ jobs:
           path: |
             build/reports/tests
             build/screenshots
+            build/screenshots-embed
           if-no-files-found: ignore
 
   release:

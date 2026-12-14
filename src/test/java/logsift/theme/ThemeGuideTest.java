@@ -22,7 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 class ThemeGuideTest {
     @Test
     void theQuickStartCompilesWithTheThemeAlone(@TempDir Path tmp) throws Exception {
-        String guide = Files.readString(Path.of("docs/guide/theme.md"));
+        String guide = Files.readString(Path.of("docs/guide/theme.md")).replace("\r\n", "\n"); // Windows checkouts have CRLF
         int from = guide.indexOf("## Quick start");
         assertTrue(from >= 0, "the guide has a Quick start");
         int open = guide.indexOf("```java\n", from);
