@@ -186,6 +186,28 @@ dependencies {
     implementation(flatlafMono)
 }
 
+// Logsift's forms: a grid to fill in as in a spreadsheet, for any Swing program, in a jar of its own
+// beside the theme's. It needs only the theme and FlatLaf; Logsift itself doesn't use it (yet).
+// (src/forms/java)
+val forms: SourceSet by sourceSets.creating
+dependencies {
+    "formsImplementation"(theme.output)
+    "formsImplementation"("com.formdev:flatlaf:3.7.2")
+    "formsImplementation"(flatlafInter)
+    "formsImplementation"(flatlafMono)
+}
+val formsJar by tasks.registering(Jar::class) {
+    description = "Logsift's forms: a spreadsheet-like grid to fill in, for any Swing program."
+    archiveBaseName = "logsift-forms"
+    from(forms.output)
+    manifest {
+        attributes("Implementation-Title" to "Logsift forms", "Implementation-Version" to project.version)
+    }
+}
+dependencies {
+    testImplementation(files(formsJar))
+}
+
 application {
     mainClass = "logsift.ui.LogsiftApp"
     applicationDefaultJvmArgs = listOf("-Xmx2g", "-XX:+UseZGC", "--enable-native-access=ALL-UNNAMED")
@@ -217,6 +239,10 @@ distributions {
         }
     }
 }
+// the forms jar goes with the theme's in the zip programs take them from (Logsift's installers don't need it)
+tasks.distZip {
+    from(formsJar) { into("logsift-${project.version}/lib") }
+}
 
 // Fast unit tests (no UI windows).
 tasks.test {
@@ -235,6 +261,13 @@ tasks.test {
     inputs.files(themeAlone).withPropertyName("themeAlone")
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dlogsift.themeClasspath=" + themeAlone.files.joinToString(File.pathSeparator))
+    })
+    // FormsModuleTest loads the forms jar with only the theme jar and FlatLaf beside it
+    dependsOn(formsJar)
+    val formsAlone = files(formsJar, themeJar, forms.runtimeClasspath.filter { it.name.endsWith(".jar") })
+    inputs.files(formsAlone).withPropertyName("formsAlone")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dlogsift.formsClasspath=" + formsAlone.files.joinToString(File.pathSeparator))
     })
     // GuideLinksTest checks the user guide's links and pictures: run it again when they change
     inputs.dir("docs/guide").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -373,6 +406,20 @@ val embedDemo by tasks.registering(JavaExec::class) {
     project.findProperty("dark")?.let { systemProperty("dark", it.toString()) }
     systemProperty("logsift.prefs", "/logsift-test/embed-demo")
     systemProperty("logsift.home", layout.buildDirectory.dir("embed-demo/logsift-home").get().asFile.absolutePath)
+    systemProperty("logsift.updateUrl", "none")
+}
+
+// Logsift's forms in a plain window: a sample of services to fill in, in Logsift's look
+//   ./gradlew formsDemo                (-Pdark=true: dark; -Plook=metal: Swing's own look)
+val formsDemo by tasks.registering(JavaExec::class) {
+    description = "Shows Logsift's forms grid in a plain Swing window."
+    group = "application"
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "logsift.forms.FormsDemo"
+    project.findProperty("look")?.let { systemProperty("look", it.toString()) }
+    project.findProperty("dark")?.let { systemProperty("dark", it.toString()) }
+    systemProperty("logsift.prefs", "/logsift-test/forms-demo")
+    systemProperty("logsift.home", layout.buildDirectory.dir("forms-demo").get().asFile.absolutePath)
     systemProperty("logsift.updateUrl", "none")
 }
 

@@ -18,6 +18,7 @@ This page is for teams who want Logsift inside their own program: its tools for 
 | **The assistant**: the chat where GitHub Copilot or Claude Code answers with Logsift's tools, citing lines in your viewers, with its chats, costs and audit | A Java Swing program | `AssistantView`: [The assistant in your program](embedding-assistant.md) |
 | **Compare**: two texts side by side, two CSV or TSV tables with rows matched by key columns, or two folders file by file, as in a Compare tab of Logsift | A Java Swing program | `CompareView`: [Compare in your program](embedding-compare.md) |
 | **JVM views**: thread dumps, a GC log, a profile (flame graph) or a heap dump explained, and two heap dumps compared, as in Logsift's Threads, GC, Profile and Heap tabs | A Java Swing program | `JvmView`: [JVM views in your program](embedding-jvm.md) |
+| **Forms**: a grid to fill in as in a spreadsheet, with typed columns, rules, copy and paste with spreadsheets, fill, undo and redo; a jar of its own beside Logsift's look, without the rest of Logsift | A Java Swing program | `LogsiftGrid`: [Forms in your own program](forms.md) |
 
 Logsift's own window uses the same log viewer for its log tabs, the same assistant, the same comparison and the same thread dump, GC, profile and heap views, so they behave the same as in Logsift.
 

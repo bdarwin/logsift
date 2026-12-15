@@ -138,3 +138,7 @@ Inter has no ▾, ▸ or ✕, among a few others. The theme's labels and buttons
 ## With Logsift's log viewer
 
 [Logsift's log viewer](embedding.md) never sets a look itself. In your own look it uses its Classic colors; under this theme it uses the theme's. Both ways, setting `Logsift.*` keys changes its colors; call `LogViewer.themeChanged()` after putting them.
+
+## Forms in the same look
+
+A second jar beside this one, `logsift-forms-<version>.jar`, is a grid to fill in as in a spreadsheet, in this look (or in your own): typed columns, rules, copy and paste with spreadsheets, fill, undo and redo. It needs only this jar and FlatLaf. See [Forms in your own program](forms.md).
