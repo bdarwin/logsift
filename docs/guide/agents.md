@@ -206,7 +206,7 @@ The file is plain JSON, if you prefer to write it by hand:
 | **analyze_threads** | Explains thread dumps: deadlocks, lock queues, stuck and busy threads |
 | **follow_request** | One request, trace or order id through a log, several logs or a service's folders: its lines in time order, the threads, the errors, the longest wait |
 | **merge_logs** | Several logs merged by time into one (a temporary copy, never next to your files), to search and query together |
-| **analyze_profile** | A profile (a `.jfr` recording or collapsed stacks): the hottest methods, your own code's share, the hottest stacks |
+| **analyze_profile** | A profile (a `.jfr` recording or collapsed stacks): the hottest methods, your own code's share, the hottest stacks. With `method`, as the flame graph's **Only**, **Without** and **Callers of**: only the stacks through that method, all the others (`focus=without`), or who calls it (`focus=callers`) |
 | **compare_files** | Two files (paths, open logs or web addresses): CSV/TSV as tables matched by a key (added, removed and changed rows, old → new), only the rows `where` says if asked (`region = EU and amount > 100`), columns left out (`leave_out`) and rows in any order (`ignore_row_order`) if asked, anything else line by line (times, numbers or IDs masked if asked) |
 | **compare_folders** | Two folders or zips, file by file: the same, different, only on one side |
 | **compare_logs** | A bad run against a good one, by kinds of message: new, gone, much more or less often |
@@ -224,6 +224,7 @@ The file is plain JSON, if you prefer to write it by hand:
 | **heap_waste** | A heap dump's wasted memory, as its tab shows it: copies of the same strings and empty or mostly empty collections, where they are kept, a sample of each |
 | **heap_classes** | A heap dump's classes: objects, size and what they hold (retained), filtered by name and sorted |
 | **heap_map** | The [map](heap.md#map) of a heap dump, or of what one object holds, in words: nested boxes, biggest first, three levels deep |
+| **heap_threads** | The [threads](heap.md#threads) in a heap dump, explained as `analyze_threads` explains a thread dump, then their stacks: what the program was doing when the dump was written (an `OutOfMemoryError`'s, say) |
 | **compare_heap_dumps** | Two heap dumps of the same program taken some time apart, as the Heap compare tab: what grew and what keeps it alive (a static field, a cache, a collection), then each class's objects and bytes before and after. How agents find a memory leak |
 | **compare_histograms** | The quick leak check: two heap histograms some minutes apart (from `heap_histogram`, `jcmd GC.class_histogram` or `jmap -histo`), the classes that grew most and those that shrank |
 | **compare_profiles** | Two profiles of the same program (`.jfr` or collapsed stacks), say before and after a release: the methods whose share of time, allocations or lock waits grew or shrank. Shares compare fairly even when the recordings differ in length |

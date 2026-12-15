@@ -59,7 +59,10 @@ final class GcTab extends JPanel {
     private final DateTimeFormatter clockMs = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.ROOT)
             .withZone(ZoneId.systemDefault());
 
-    /** {@code showLine}: shows a line of the log (0-based) in its tab. */
+    /**
+     * {@code showLine}: shows a line of the log (0-based) in its tab; null when there is nowhere
+     * to show it (Show in Log and the links to lines aren't offered).
+     */
     GcTab(String name, GcReport report, LongConsumer showLine) {
         super(new BorderLayout());
         this.name = name;
@@ -222,7 +225,7 @@ final class GcTab extends JPanel {
         JLabel t = new JLabel("<html><div style='width:640px'><b style='font-size:1.15em'>" + esc(f.title())
                 + "</b><br><span style='color:" + Theme.hex(Theme.color("Logsift.html.muted", 0x6B7280)) + "'>" + esc(f.detail()) + "</span>" + advice + "</div></html>");
         c.add(t, BorderLayout.CENTER);
-        if (f.line() >= 0) {
+        if (f.line() >= 0 && showLine != null) {
             JPanel b = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
             JButton show = new JButton("Show in Log");
             show.addActionListener(e -> showLine.accept(f.line()));
@@ -250,7 +253,7 @@ final class GcTab extends JPanel {
         p.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         p.add(c, BorderLayout.CENTER);
         JLabel hint = new JLabel("Drag across a chart to zoom in on that time, double-click to see it all."
-                + " Click a point to see it in the log.");
+                + (showLine != null ? " Click a point to see it in the log." : ""));
         hint.setForeground(Theme.uiColor("Label.disabledForeground", Color.GRAY));
         JPanel south = new JPanel(new BorderLayout());
         south.add(hint, BorderLayout.WEST);
@@ -558,12 +561,14 @@ final class GcTab extends JPanel {
             @Override
             public void mouseClicked(MouseEvent e) {
                 int r = t.rowAtPoint(e.getPoint());
-                if (e.getClickCount() == 2 && r >= 0) {
+                if (e.getClickCount() == 2 && r >= 0 && showLine != null) {
                     showLine.accept(gs.get(t.convertRowIndexToModel(r)).worstLine());
                 }
             }
         });
-        t.setToolTipText("Double-click a row to see its longest pause in the log");
+        if (showLine != null) {
+            t.setToolTipText("Double-click a row to see its longest pause in the log");
+        }
         return t;
     }
 
@@ -620,15 +625,15 @@ final class GcTab extends JPanel {
             @Override
             public void mouseClicked(MouseEvent e) {
                 int r = events.rowAtPoint(e.getPoint());
-                if (e.getClickCount() == 2 && r >= 0) {
+                if (e.getClickCount() == 2 && r >= 0 && showLine != null) {
                     showLine.accept(all.get(events.convertRowIndexToModel(r)).line());
                 }
             }
         });
         JPanel p = new JPanel(new BorderLayout());
         p.add(new JScrollPane(events), BorderLayout.CENTER);
-        JLabel hint = new JLabel(String.format(Locale.ROOT, "%,d collections, pauses and stalls. Click a column to sort;"
-                + " double-click a row to see it in the log.", all.size()));
+        JLabel hint = new JLabel(String.format(Locale.ROOT, "%,d collections, pauses and stalls. Click a column to sort"
+                + (showLine != null ? "; double-click a row to see it in the log." : "."), all.size()));
         hint.setForeground(Theme.uiColor("Label.disabledForeground", Color.GRAY));
         hint.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         p.add(hint, BorderLayout.SOUTH);

@@ -85,6 +85,8 @@ public final class Guide {
                 "~/dumps/orders.hprof", "filter", "Session", "sort", "retained"));
         put("heap_map", "the map of the heap in words: what fills it, three levels deep", args("path",
                 "~/dumps/orders.hprof"));
+        put("heap_threads", "the threads in a heap dump, explained, with their stacks", args("path",
+                "~/dumps/orders.hprof", "stacks", false));
         put("network_check", "how Logsift reaches the internet (proxy)", args("url",
                 "https://logs.example.com/app.log"));
         put("assistant_audit", "questions the in-window assistant was asked", args("days", 7));
@@ -286,9 +288,10 @@ public final class Guide {
         row(b, tools, "\"Is memory wasted?\" (heap dump)", "heap_waste", "duplicate strings, empty collections");
         row(b, tools, "\"Which classes take the memory?\" (heap dump)", "heap_classes", "`filter`, `sort=retained`");
         row(b, tools, "\"What fills the heap?\" as a map", "heap_map", "nested boxes, biggest first");
+        row(b, tools, "\"What were the threads doing?\" (heap dump)", "heap_threads", "explained, then the stacks");
         row(b, tools, "\"What grew between these heap dumps?\"", "compare_heap_dumps", "a leak check");
         row(b, tools, "\"What grew between these histograms?\"", "compare_histograms", "a leak check without a dump");
-        row(b, tools, "\"Explain this profile\"", "analyze_profile", "hottest methods");
+        row(b, tools, "\"Explain this profile\"", "analyze_profile", "hottest methods; `method`+`focus` for one");
         row(b, tools, "\"What got slower between these profiles?\"", "compare_profiles", "");
         row(b, tools, "\"Which Java programs run here?\"", "list_jvms", "handles like `jvm:1` for the next tools");
         row(b, tools, "\"Take a thread dump of it\"", "thread_dump", "the person is asked first");

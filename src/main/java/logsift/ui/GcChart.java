@@ -52,6 +52,7 @@ final class GcChart extends JComponent {
     private double yUnit = 1; // nice steps are multiples of this (1 MB for sizes)
     private int dragFrom = -1;
     private int dragTo = -1;
+    /** Where clicking a point goes, or null: points aren't links. */
     private LongConsumer goTo = l -> { };
     private final List<GcChart> group = new ArrayList<>();
     private String empty = "Nothing to show.";
@@ -98,7 +99,7 @@ final class GcChart extends JComponent {
                 int[] hit = nearest(e.getX(), e.getY());
                 if (hit != null) {
                     Series s = series.get(hit[0]);
-                    if (s.lines() != null && s.lines()[hit[1]] >= 0) {
+                    if (goTo != null && s.lines() != null && s.lines()[hit[1]] >= 0) {
                         goTo.accept(s.lines()[hit[1]]);
                     }
                 }
@@ -107,7 +108,7 @@ final class GcChart extends JComponent {
             @Override
             public void mouseMoved(MouseEvent e) {
                 int[] hit = nearest(e.getX(), e.getY());
-                boolean link = hit != null && series.get(hit[0]).lines() != null;
+                boolean link = goTo != null && hit != null && series.get(hit[0]).lines() != null;
                 setCursor(java.awt.Cursor.getPredefinedCursor(link ? java.awt.Cursor.HAND_CURSOR
                         : java.awt.Cursor.CROSSHAIR_CURSOR));
             }
@@ -130,7 +131,7 @@ final class GcChart extends JComponent {
         yLabel = y;
     }
 
-    /** Where clicking a point goes (its log line). */
+    /** Where clicking a point goes (its log line); null: nowhere, points aren't links. */
     void onPoint(LongConsumer c) {
         goTo = c;
     }

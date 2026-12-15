@@ -53,6 +53,7 @@ New to Logsift? Start with [Opening logs](opening-logs.md) and [The log view](lo
 | [Logsift in your own program](embedding.md) | Logsift's log viewer as a Swing component in a Java program of your own: its context, actions and shortcuts, what it asks of your program, look and feel, and Logsift's tools on the same logs |
 | [The assistant in your program](embedding-assistant.md) | Logsift's assistant as a Swing component beside the log viewer in a program of your own: who answers, where sign-in and chats are kept, consent, cost, what it asks of your program |
 | [Compare in your program](embedding-compare.md) | Logsift's comparison of two texts, two CSV tables or two folders as a Swing component in a program of your own: making one, its actions and shortcuts, what it asks of your program, look and feel |
+| [JVM views in your program](embedding-jvm.md) | Logsift's views of thread dumps, GC logs, profiles and heap dumps as a Swing component in a program of your own: making one, big heap dumps, its actions and shortcuts, what it asks of your program, look and feel |
 | [Logsift's look in your own program](theme.md) | Logsift's look as a FlatLaf theme for any Swing program: the jar, one line to set it up, light and dark, its color keys, and changing them |
 | [Keyboard shortcuts](shortcuts.md) | All the keys, by area |
 | [Troubleshooting and FAQ](troubleshooting.md) | Messages you may see, and what to do |

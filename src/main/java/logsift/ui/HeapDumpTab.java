@@ -75,8 +75,13 @@ final class HeapDumpTab extends JPanel {
         }
     }
 
-    /** A dump on this computer (its index on disk when it is big). */
+    /** A dump on this computer (its index on disk when it is big, in Logsift's folder). */
     static Source local(Path file) {
+        return local(file, AppState.home());
+    }
+
+    /** A dump on this computer, its index (when it is big) in {@code home}'s {@code heap-index} folder. */
+    static Source local(Path file, Path home) {
         return new Source() {
             @Override
             public String name() {
@@ -92,12 +97,13 @@ final class HeapDumpTab extends JPanel {
             public HeapModel open(HeapDump.Listener progress, java.util.function.BooleanSupplier cancel)
                     throws Exception {
                 long size = Files.size(file);
-                String room = HeapDump.roomProblem(AppState.home().resolve("heap-index"), size);
+                tidyOnce(home);
+                String room = HeapDump.roomProblem(home.resolve("heap-index"), size);
                 if (room != null) {
                     throw new java.io.IOException(room);
                 }
                 Path work = HeapDump.needsDisk(size)
-                        ? AppState.home().resolve("heap-index").resolve(java.util.UUID.randomUUID().toString()) : null;
+                        ? home.resolve("heap-index").resolve(java.util.UUID.randomUUID().toString()) : null;
                 return HeapDump.open(file, work, progress, cancel);
             }
         };
@@ -113,6 +119,8 @@ final class HeapDumpTab extends JPanel {
     private Runnable compare = () -> { };
     private volatile HeapModel dump;
     private String status = "Reading…";
+    /** Reading the dump (until it is shown, or why it couldn't be is). */
+    private boolean loading = true;
 
     private final CardLayout cards = new CardLayout();
     private final JLabel loadingText = new JLabel("Reading the heap dump…");
@@ -183,9 +191,31 @@ final class HeapDumpTab extends JPanel {
 
     /** Removes heap dump indexes left on disk by earlier runs (in the background). */
     static void cleanUpIndexes() {
-        Thread t = new Thread(() -> HeapDump.cleanUp(AppState.home().resolve("heap-index")), "logsift-heap-cleanup");
+        cleanUpIndexes(AppState.home());
+    }
+
+    /** Removes the heap dump indexes left in {@code home} by earlier runs (in the background). */
+    static void cleanUpIndexes(Path home) {
+        Thread t = new Thread(() -> tidyOnce(home), "logsift-heap-cleanup");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** The folders whose indexes left by earlier runs were removed in this run. */
+    private static final java.util.Set<Path> TIDIED = new java.util.HashSet<>();
+
+    /**
+     * Removes the indexes earlier runs left in {@code home} (a run that ended without closing
+     * its dumps), once per run and folder, before this run makes one there: a dump being read
+     * waits for it, and an index of this run is never removed.
+     */
+    static void tidyOnce(Path home) {
+        Path h = home.toAbsolutePath().normalize();
+        synchronized (TIDIED) {
+            if (TIDIED.add(h)) {
+                HeapDump.cleanUp(h.resolve("heap-index"));
+            }
+        }
     }
 
     Path file() {
@@ -194,6 +224,48 @@ final class HeapDumpTab extends JPanel {
 
     HeapModel dumpForTest() {
         return dump;
+    }
+
+    /** Whether the dump is being read. */
+    boolean isLoading() {
+        return loading;
+    }
+
+    /** Whether the dump was read and is shown. */
+    boolean isLoaded() {
+        return dump != null;
+    }
+
+    /**
+     * Which of Compare with Another Dump and Threads are offered (both, in Logsift's window; in
+     * another program, what it does).
+     */
+    void offer(boolean compareWith, boolean threads) {
+        compareButton.setVisible(compareWith);
+        threadsButton.setVisible(threads);
+    }
+
+    JButton compareButtonForTest() {
+        return compareButton;
+    }
+
+    JButton threadsButtonForTest() {
+        return threadsButton;
+    }
+
+    JTextField classFilterForTest() {
+        return classFilter;
+    }
+
+    /** The Classes view, its filter focused. */
+    void focusClassFilter() {
+        views.setSelectedIndex(CLASSES_TAB);
+        classFilter.requestFocusInWindow();
+        classFilter.selectAll();
+    }
+
+    JTabbedPane viewsForTest() {
+        return views;
     }
 
     void close() {
@@ -250,6 +322,7 @@ final class HeapDumpTab extends JPanel {
                         return;
                     }
                     dump = d;
+                    loading = false;
                     show(found);
                 });
             } catch (CancellationException e) {
@@ -266,6 +339,7 @@ final class HeapDumpTab extends JPanel {
     }
 
     private void failed(String text) {
+        loading = false;
         // wrapped: a message about disk space names a folder and can be long
         loadingText.setText("<html><div style='width:420px'>" + text.replace("&", "&amp;").replace("<", "&lt;")
                 + "</div></html>");

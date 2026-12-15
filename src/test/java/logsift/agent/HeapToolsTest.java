@@ -117,7 +117,22 @@ class HeapToolsTest {
             }
         }
         assertEquals(List.of("analyze_heap_dump", "heap_why_alive", "heap_objects", "heap_waste", "heap_classes",
-                "heap_map"), HeapTools.all().stream().map(Tool::name).toList());
+                "heap_map", "heap_threads"), HeapTools.all().stream().map(Tool::name).toList());
+    }
+
+    @Test
+    void theThreadsInTheDumpExplainedWithTheirStacks() {
+        String all = call(HeapTools.HEAP_THREADS, "path", dump.toString());
+        assertFalse(all.startsWith("FAILED"), all);
+        assertTrue(all.matches("(?s)\\d+ threads? in shop\\.hprof\\..*"), all);
+        assertTrue(all.contains("thread dump. "), "explained as analyze_threads explains a dump: " + all);
+        assertTrue(all.contains("\nThe threads:\n"), all);
+        assertTrue(all.contains("LeakApp.main"), "the main thread's stack, in the dump when it was written: " + all);
+
+        String brief = call(HeapTools.HEAP_THREADS, "path", dump.toString(), "stacks", false);
+        assertFalse(brief.contains("The threads:"), brief);
+        assertFalse(brief.contains("LeakApp.main("), "no stacks: " + brief);
+        assertTrue(brief.length() < all.length());
     }
 
     @Test

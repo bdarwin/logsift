@@ -109,6 +109,10 @@ Between 0.2 and 5 points the colour is in between: the stronger the colour, the 
 - **Save…** writes what is shown as collapsed stacks (`.collapsed.txt`). They open again here and in other flame graph tools.
 - **JVM → Open Profile…** (or **A JFR recording, or saved stacks** on the start page) opens collapsed stacks and `.jfr` recordings. Each kind of event in a recording becomes a view.
 
+## In your own program
+
+A Java Swing program can show a saved profile as a flame graph, as this tab does, in a window of its own: see [JVM views in your program](embedding-jvm.md).
+
 ## Messages you may see
 
 - *async-profiler doesn't run on this computer; use Flight Recorder*: async-profiler runs only on Linux (x64, ARM64) and macOS JVMs.

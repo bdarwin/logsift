@@ -29,6 +29,9 @@ import logsift.ui.AssistantViewHost;
 import logsift.ui.CompareView;
 import logsift.ui.CompareViewActions;
 import logsift.ui.CompareViewHost;
+import logsift.ui.JvmView;
+import logsift.ui.JvmViewActions;
+import logsift.ui.JvmViewHost;
 import logsift.ui.LogViewer;
 import logsift.ui.LogViewerActions;
 import logsift.ui.LogViewerHost;
@@ -39,7 +42,8 @@ import logsift.ui.LogsiftContext;
  * (Metal), its own folder for what the viewers remember, the viewer's actions in its menus and
  * toolbar, Logsift's tools seeing the same logs, and Logsift's assistant beside them (asking the
  * person's own GitHub Copilot or Claude Code only when they ask a question). Compare opens
- * Logsift's comparison of two files or folders in a tab (two sample tables to start with).
+ * Logsift's comparison of two files or folders in a tab (two sample tables to start with); JVM
+ * opens thread dumps, a GC log, a profile or a heap dump explained (small samples made here).
  *
  * <pre>
  *   ./gradlew embedDemo                                 (a sample log)
@@ -51,7 +55,9 @@ public final class EmbedDemo {
 
     private static final List<LogViewer> viewers = new ArrayList<>();
     private static final List<CompareView> comparisons = new ArrayList<>();
+    private static final List<JvmView> jvmViews = new ArrayList<>();
     private static Path samples;
+    private static Path jvmSamples;
     private static JTabbedPane tabs;
     private static LogsiftContext context;
     private static LogsiftTools tools;
@@ -63,6 +69,7 @@ public final class EmbedDemo {
         Path home = Path.of(args.length > 1 ? args[1] : "build/embed-demo/home").toAbsolutePath();
         Path log = args.length > 0 ? Path.of(args[0]) : sample(home.resolveSibling("sample.log"));
         samples = sampleTables(home.resolveSibling("tables"));
+        jvmSamples = sampleJvmFiles(home.resolveSibling("jvm"));
         context = LogsiftContext.of(home);                      // the program's own folder
         tools = LogsiftTools.builder().home(home).root(log.toAbsolutePath().getParent()).client("embed demo").build();
         SwingUtilities.invokeLater(() -> {
@@ -91,6 +98,7 @@ public final class EmbedDemo {
                     assistant.close();
                     new ArrayList<>(viewers).forEach(LogViewer::close);
                     new ArrayList<>(comparisons).forEach(CompareView::close);
+                    new ArrayList<>(jvmViews).forEach(JvmView::close);
                     tools.close();
                 }
             });
@@ -113,6 +121,14 @@ public final class EmbedDemo {
                         bar[0] = null;
                     }
                     status.setText(c.statusText());
+                    f.revalidate();
+                } else if (tabs.getSelectedComponent() instanceof JvmView j) {
+                    f.setJMenuBar(jvmMenus(j.actions(), assistant.actions()));
+                    if (bar[0] != null) {
+                        f.remove(bar[0]);
+                        bar[0] = null;
+                    }
+                    status.setText(j.statusText());
                     f.revalidate();
                 }
             });
@@ -290,6 +306,81 @@ public final class EmbedDemo {
         tabs.setSelectedComponent(c);
     }
 
+    /** What a JVM view may ask of this program: a GC log's line, a heap dump's threads, two dumps compared. */
+    private static final JvmViewHost JVM_HOST = new JvmViewHost() {
+        @Override
+        public void openLine(Path file, long line) {
+            LogViewer v = openTab(file);
+            if (v != null) {
+                v.goToLine(line);
+            }
+        }
+
+        @Override
+        public void showThreads(String name, String threadDump) {
+            addJvmTab(JvmView.builder(context).host(this).threadDump(name, threadDump).build());
+        }
+
+        @Override
+        public void compareHeapDumps(Path before, Path after) {
+            addJvmTab(JvmView.builder(context).host(this).compareHeapDumps(before, after).build());
+        }
+    };
+
+    /** A JVM view in a tab: a file, or (null) nothing yet, to open one. */
+    private static void openJvm(Path file) {
+        JvmView.Builder b = JvmView.builder(context).host(JVM_HOST);
+        if (file != null) {
+            b.open(file);
+        }
+        addJvmTab(b.build());
+    }
+
+    private static void addJvmTab(JvmView j) {
+        jvmViews.add(j);
+        j.addListener(new JvmView.Listener() {
+            @Override
+            public void statusChanged(JvmView view) {
+                int i = tabs.indexOfComponent(view);
+                if (i >= 0) {
+                    tabs.setTitleAt(i, view.title());
+                }
+                if (tabs.getSelectedComponent() == view) {
+                    status.setText(view.statusText());
+                }
+            }
+
+            @Override
+            public void closed(JvmView view) {
+                jvmViews.remove(view);
+            }
+        });
+        tabs.addTab(j.title(), j);
+        tabs.setSelectedComponent(j);
+    }
+
+    /** A heap dump of a small shop whose session cache leaks, made the first time (a few seconds). */
+    private static void openSampleHeapDump(boolean compare) {
+        status.setText("Making a heap dump of a sample shop…");
+        Thread t = new Thread(() -> {
+            try {
+                Path later = sampleHeapDump(jvmSamples, "shop-later.hprof", 6_000);
+                Path early = compare ? sampleHeapDump(jvmSamples, "shop-early.hprof", 2_000) : null;
+                SwingUtilities.invokeLater(() -> {
+                    if (compare) {
+                        addJvmTab(JvmView.builder(context).host(JVM_HOST).compareHeapDumps(early, later).build());
+                    } else {
+                        openJvm(later);
+                    }
+                });
+            } catch (Exception e) {
+                SwingUtilities.invokeLater(() -> status.setText("Could not make the heap dump: " + e.getMessage()));
+            }
+        }, "demo-heap-dump");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** The assistant back in view, if it was folded away. */
     private static void showAssistant() {
         if (withAssistant.getWidth() - withAssistant.getDividerLocation() < 200) {
@@ -339,7 +430,63 @@ public final class EmbedDemo {
         chat.add(ai.audit());
         bar.add(chat);
         bar.add(compareMenu(null));
+        bar.add(jvmMenu(null));
         return bar;
+    }
+
+    /** The menus while a JVM view is shown: its own actions, with their keys. */
+    private static JMenuBar jvmMenus(JvmViewActions j, AssistantViewActions ai) {
+        JMenuBar bar = new JMenuBar();
+        JMenu file = new JMenu("File");
+        file.add(j.open());
+        file.add(j.saveAs());
+        bar.add(file);
+        JMenu edit = new JMenu("Edit");
+        edit.add(j.find());
+        bar.add(edit);
+        JMenu chat = new JMenu("Assistant");
+        chat.add(ai.newChat());
+        chat.add(ai.chats());
+        bar.add(chat);
+        bar.add(compareMenu(null));
+        bar.add(jvmMenu(j));
+        return bar;
+    }
+
+    private static JMenu jvmMenu(JvmViewActions shown) {
+        JMenu m = new JMenu("JVM");
+        javax.swing.JMenuItem threads = new javax.swing.JMenuItem("Sample Thread Dumps");
+        threads.addActionListener(e -> openJvm(jvmSamples.resolve("orders-threads.txt")));
+        m.add(threads);
+        javax.swing.JMenuItem gc = new javax.swing.JMenuItem("Sample GC Log");
+        gc.addActionListener(e -> openJvm(jvmSamples.resolve("orders-gc.log")));
+        m.add(gc);
+        javax.swing.JMenuItem profile = new javax.swing.JMenuItem("Sample Profile");
+        profile.addActionListener(e -> openJvm(jvmSamples.resolve("orders-cpu.collapsed")));
+        m.add(profile);
+        javax.swing.JMenuItem heap = new javax.swing.JMenuItem("Sample Heap Dump (made now)");
+        heap.addActionListener(e -> openSampleHeapDump(false));
+        m.add(heap);
+        javax.swing.JMenuItem heaps = new javax.swing.JMenuItem("Compare Two Sample Heap Dumps");
+        heaps.addActionListener(e -> openSampleHeapDump(true));
+        m.add(heaps);
+        javax.swing.JMenuItem open = new javax.swing.JMenuItem("Open a JVM File…");
+        open.addActionListener(e -> openJvm(null));
+        m.add(open);
+        if (shown != null) {
+            m.addSeparator();
+            m.add(shown.compareWithAnotherDump());
+            m.add(shown.threadsInDump());
+            javax.swing.JMenuItem close = new javax.swing.JMenuItem("Close This View");
+            close.addActionListener(e -> {
+                if (tabs.getSelectedComponent() instanceof JvmView j) {
+                    tabs.remove(j);
+                    j.close();
+                }
+            });
+            m.add(close);
+        }
+        return m;
     }
 
     /** The menus while a comparison is shown: its own actions, with their keys. */
@@ -359,6 +506,7 @@ public final class EmbedDemo {
         chat.add(ai.chats());
         bar.add(chat);
         bar.add(compareMenu(c));
+        bar.add(jvmMenu(null));
         return bar;
     }
 
@@ -436,6 +584,72 @@ public final class EmbedDemo {
         }
         Files.writeString(dir.resolve("release-2").resolve("CHANGES.txt"), "Port 8081.\n");
         return dir;
+    }
+
+    /**
+     * A Java program's files to try the JVM views on, in {@code dir}: thread dumps with deadlocks
+     * ({@code orders-threads.txt}), a G1 GC log ({@code orders-gc.log}) and a CPU profile as
+     * collapsed stacks ({@code orders-cpu.collapsed}).
+     */
+    public static Path sampleJvmFiles(Path dir) throws java.io.IOException {
+        Files.createDirectories(dir);
+        try (java.io.InputStream in = EmbedDemo.class.getResourceAsStream("/threaddumps/jstack-21.txt")) {
+            Files.write(dir.resolve("orders-threads.txt"), in.readAllBytes());
+        }
+        try (java.io.InputStream in = new java.util.zip.GZIPInputStream(
+                EmbedDemo.class.getResourceAsStream("/gc/j17-g1-time.log.gz"))) {
+            Files.write(dir.resolve("orders-gc.log"), in.readAllBytes());
+        }
+        // where an orders service spends its CPU: pricing (BigDecimal), JSON, the database, its audit trail
+        String http = "java.lang.Thread.run;org.eclipse.jetty.util.thread.QueuedThreadPool.runJob;"
+                + "org.eclipse.jetty.server.HttpChannel.handle;com.example.orders.OrderApi.handle;";
+        String[][] stacks = {
+            {"com.example.orders.OrderApi.place;com.example.orders.Pricing.compute;com.example.orders.Pricing.discounts;"
+                + "java.math.BigDecimal.multiply;java.math.BigDecimal.multiplyAndRound", "1460"},
+            {"com.example.orders.OrderApi.place;com.example.orders.Pricing.compute;com.example.orders.Pricing.taxes;"
+                + "java.math.BigDecimal.setScale;java.math.BigDecimal.divideAndRound", "610"},
+            {"com.example.orders.OrderApi.place;com.example.orders.Pricing.compute;java.util.HashMap.get", "240"},
+            {"com.example.orders.OrderApi.place;com.example.orders.Stock.reserve;com.example.orders.StockDao.lock;"
+                + "org.postgresql.jdbc.PgPreparedStatement.executeQuery;sun.nio.ch.SocketDispatcher.read0", "520"},
+            {"com.example.orders.OrderApi.place;com.example.orders.Stock.reserve;com.example.orders.StockDao.update;"
+                + "org.postgresql.jdbc.PgPreparedStatement.executeUpdate;sun.nio.ch.SocketDispatcher.write0", "180"},
+            {"com.example.orders.OrderApi.place;com.example.orders.PaymentClient.charge;"
+                + "java.net.http.HttpClient.send;sun.nio.ch.SocketDispatcher.read0", "330"},
+            {"com.example.orders.OrderApi.render;com.fasterxml.jackson.databind.ObjectMapper.writeValueAsString;"
+                + "com.fasterxml.jackson.databind.ser.BeanSerializer.serialize;"
+                + "com.fasterxml.jackson.core.json.WriterBasedJsonGenerator.writeString", "690"},
+            {"com.example.orders.OrderApi.render;com.fasterxml.jackson.databind.ObjectMapper.writeValueAsString;"
+                + "com.fasterxml.jackson.databind.ser.std.NumberSerializer.serialize;java.math.BigDecimal.toPlainString",
+                "210"},
+            {"com.example.orders.OrderApi.audit;com.example.orders.AuditTrail.record;java.lang.String.format;"
+                + "java.util.Formatter.format", "430"},
+            {"com.example.orders.OrderApi.audit;com.example.orders.AuditTrail.record;java.io.FileOutputStream.writeBytes",
+                "150"},
+        };
+        StringBuilder p = new StringBuilder();
+        for (String[] st : stacks) {
+            p.append(http).append(st[0]).append(' ').append(st[1]).append('\n');
+        }
+        p.append("java.lang.Thread.run;java.util.concurrent.ThreadPoolExecutor.runWorker;com.example.orders.Jobs.nightly;"
+                + "com.example.orders.Pricing.compute;com.example.orders.Pricing.discounts;java.math.BigDecimal.multiply "
+                + "260\n");
+        p.append("java.lang.Thread.run;java.util.concurrent.ThreadPoolExecutor.runWorker;com.example.orders.Jobs.nightly;"
+                + "com.example.orders.StockDao.lock;org.postgresql.jdbc.PgPreparedStatement.executeQuery 90\n");
+        Files.writeString(dir.resolve("orders-cpu.collapsed"), p);
+        return dir;
+    }
+
+    /**
+     * A heap dump of a small shop whose session cache leaks ({@code sessions} sessions kept),
+     * written by a JVM of its own the first time it is asked for: a few MB.
+     */
+    public static Path sampleHeapDump(Path dir, String name, int sessions) throws Exception {
+        Path hprof = dir.resolve(name);
+        if (!Files.exists(hprof)) {
+            Files.createDirectories(dir);
+            logsift.heap.LeakApp.run(hprof, dir.resolve(name + ".histogram.txt"), sessions);
+        }
+        return hprof;
     }
 
     /** A small log with errors, a stack trace and times, to try things on. */

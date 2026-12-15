@@ -26,7 +26,7 @@ public final class HeapTools {
     private HeapTools() {}
 
     public static List<Tool> all() {
-        return List.of(ANALYZE_HEAP_DUMP, HEAP_WHY_ALIVE, HEAP_OBJECTS, HEAP_WASTE, HEAP_CLASSES, HEAP_MAP);
+        return List.of(ANALYZE_HEAP_DUMP, HEAP_WHY_ALIVE, HEAP_OBJECTS, HEAP_WASTE, HEAP_CLASSES, HEAP_MAP, HEAP_THREADS);
     }
 
     private record Def(String name, String title, String description, Map<String, Object> inputSchema, Body body)
@@ -193,6 +193,35 @@ public final class HeapTools {
                 return onDump(a, w, (o, m) -> {
                     int v = a.has("object") ? object(a.string("object"), m) : m.root();
                     return mapText(m, m.map(v), limit);
+                });
+            });
+
+    static final Tool HEAP_THREADS = new Def("heap_threads", "Threads in a heap dump",
+            "The threads in a heap dump with their stacks, as the heap dump view's Threads shows them: explained as "
+                    + "analyze_threads explains a thread dump (deadlocks, threads waiting for a lock and who holds "
+                    + "it, busy pools), then each thread's stack as jstack writes it. For the dump an "
+                    + "OutOfMemoryError wrote: what the threads did when memory ran out." + AGAIN,
+            dumpArgs().bool("stacks", "Also each thread's stack (default true); false: only the explanation.")
+                    .integer("max_chars", "Longest answer (default 24000).", false).build(),
+            (a, w) -> {
+                boolean stacks = a.bool("stacks", true);
+                return onDump(a, w, (o, m) -> {
+                    if (m.threadCount() == 0) {
+                        return "No threads in " + m.fileName() + ": the dump holds no stacks (a dump written without "
+                                + "them, or by a tool that leaves them out).";
+                    }
+                    String text = m.threadDumpText();
+                    List<logsift.jvm.ThreadDump> dumps = logsift.jvm.DumpParser.parse(text);
+                    StringBuilder b = new StringBuilder();
+                    b.append(m.threadCount()).append(m.threadCount() == 1 ? " thread" : " threads").append(" in ")
+                            .append(m.fileName()).append(".\n");
+                    if (!dumps.isEmpty()) {
+                        b.append(LogTools.threadsText(dumps)).append('\n');
+                    }
+                    if (stacks) {
+                        b.append("\nThe threads:\n").append(text.strip());
+                    }
+                    return b.toString().stripTrailing();
                 });
             });
 

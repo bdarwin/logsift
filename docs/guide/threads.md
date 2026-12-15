@@ -128,6 +128,10 @@ A log and its JVM are linked (see [JVM connections](jvm.md)):
 - In a log, right-click a line → **Show Thread "…" in Threads** shows that thread's stack in a dump of the JVM, taking one if needed. A name the log cut short (`nio-8080-exec-1`) still finds `http-nio-8080-exec-1`.
 - In the Threads tab, **Lines in Log** shows only the lines that thread wrote.
 
+## In your own program
+
+A Java Swing program can show thread dumps explained, as this tab does, in a window of its own: see [JVM views in your program](embedding-jvm.md).
+
 ## Limits
 
 HotSpot dumps are read (OpenJDK and its builds). OpenJ9 `javacore` files are not. A heap dump's threads (see [Heap](heap.md)) have no lock information.

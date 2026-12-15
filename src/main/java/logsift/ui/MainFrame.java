@@ -2470,12 +2470,8 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
 
     /** Reads the thread dumps in a file (jstack, jcmd, kill -3 output, JSON) into a Threads tab. */
     public void openThreadDump(Path file) {
-        ProgressDialog.run(this, "Reading " + file.getFileName() + "…", (progress, cancelled) -> {
-            try (LogDocument doc = LogDocument.open(file)) {
-                doc.awaitIdle(600_000);
-                return logsift.jvm.DumpParser.scan(doc, progress, cancelled);
-            }
-        }, dumps -> {
+        ProgressDialog.run(this, "Reading " + file.getFileName() + "…",
+                (progress, cancelled) -> JvmFiles.threadDumps(file, progress, cancelled), dumps -> {
             if (dumps.isEmpty()) {
                 JOptionPane.showMessageDialog(this, "There is no Java thread dump in " + file.getFileName() + ".",
                         "Thread Dumps", JOptionPane.INFORMATION_MESSAGE);
@@ -2505,17 +2501,8 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
     @Override
     public void analyzeGc(LogTab t) {
         LogDocument doc = t.document();
-        ProgressDialog.run(this, "Reading the GC log " + t.title() + "…", (progress, cancelled) -> {
-            while (doc.isIndexing()) {
-                if (cancelled.getAsBoolean()) {
-                    throw new java.util.concurrent.CancellationException();
-                }
-                Thread.sleep(50);
-            }
-            logsift.jvm.GcLog log = logsift.jvm.GcLog.parse(logsift.jvm.GcLog.of(doc), progress::accept,
-                    cancelled::getAsBoolean);
-            return logsift.jvm.GcReport.of(log);
-        }, report -> {
+        ProgressDialog.run(this, "Reading the GC log " + t.title() + "…",
+                (progress, cancelled) -> JvmFiles.gcReport(doc, progress, cancelled), report -> {
             if (report.log().events().isEmpty()) {
                 JOptionPane.showMessageDialog(this, "There are no garbage collections in " + t.title()
                         + " that Logsift can read.", "GC Log", JOptionPane.INFORMATION_MESSAGE);

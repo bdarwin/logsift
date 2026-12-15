@@ -61,6 +61,37 @@ class LogsiftToolsTest {
     }
 
     @Test
+    void explainsAJavaProgramsFilesAsTheJvmViewDoes() throws Exception {
+        Path jvm = logsift.tools.EmbedDemo.sampleJvmFiles(logs.resolve("jvm"));
+        try (LogsiftTools t = builder().build()) {
+            for (String name : List.of("analyze_threads", "analyze_gc", "analyze_profile", "analyze_heap_dump",
+                    "heap_threads", "compare_heap_dumps")) {
+                assertTrue(t.tools().stream().anyMatch(x -> x.name().equals(name)), name + " is offered");
+            }
+            LogsiftTools.ToolInfo profile = t.tools().stream().filter(x -> x.name().equals("analyze_profile"))
+                    .findFirst().orElseThrow();
+            assertTrue(profile.inputSchemaJson().contains("\"method\"") && profile.inputSchemaJson().contains("\"focus\""),
+                    profile.inputSchemaJson());
+            LogsiftTools.ToolInfo heapThreads = t.tools().stream().filter(x -> x.name().equals("heap_threads"))
+                    .findFirst().orElseThrow();
+            assertTrue(heapThreads.inputSchemaJson().contains("\"stacks\""), heapThreads.inputSchemaJson());
+
+            LogsiftTools.Result threads = t.call("analyze_threads",
+                    Map.of("log", jvm.resolve("orders-threads.txt").toString()));
+            assertFalse(threads.error(), threads.text());
+            assertTrue(threads.text().contains("Deadlock: 2 threads wait for each other"), threads.text());
+            LogsiftTools.Result gc = t.call("analyze_gc", Map.of("log", jvm.resolve("orders-gc.log").toString()));
+            assertFalse(gc.error(), gc.text());
+            assertTrue(gc.text().contains("Pauses: "), gc.text());
+            LogsiftTools.Result callers = t.call("analyze_profile", Map.of("path",
+                    jvm.resolve("orders-cpu.collapsed").toString(), "method", "Pricing.compute", "focus", "callers"));
+            assertFalse(callers.error(), callers.text());
+            assertTrue(callers.text().contains("com.example.orders.Pricing.compute, with what it calls:")
+                    && callers.text().contains("← com.example.orders.Jobs.nightly"), callers.text());
+        }
+    }
+
+    @Test
     void comparesFilesAndFoldersAsTheCompareViewDoes() throws Exception {
         Path v1 = Files.createDirectories(logs.resolve("v1"));
         Path v2 = Files.createDirectories(logs.resolve("v2"));

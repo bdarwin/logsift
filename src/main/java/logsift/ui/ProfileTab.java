@@ -60,18 +60,18 @@ import logsift.jvm.Profiler;
 final class ProfileTab extends JPanel {
     private final Profiler.Target target;
     private final String source;
+    /** Where its choices of what to measure are kept. */
+    private final LogsiftContext ctx;
     private Runnable changed = () -> { };
 
     // ---- what to measure
     private final JComboBox<Profiler.Engine> engine = new JComboBox<>();
     private final JComboBox<Profiler.Mode> mode = new JComboBox<>();
-    private final JTextField method = new JTextField(AppState.prefs().get("profile.method", ""), 22);
-    private final JSpinner latency = new JSpinner(new SpinnerNumberModel(AppState.prefs().getInt("profile.latency", 50),
-            0, 600_000, 10));
+    private final JTextField method = new JTextField(22);
+    private final JSpinner latency = new JSpinner(new SpinnerNumberModel(50, 0, 600_000, 10));
     private final JLabel latencyLabel = new JLabel("ms or slower");
     private final JComboBox<String> hardware = new JComboBox<>();
-    private final JSpinner seconds = new JSpinner(new SpinnerNumberModel(
-            AppState.prefs().getInt("profile.seconds", 30), 2, 3600, 5));
+    private final JSpinner seconds = new JSpinner(new SpinnerNumberModel(30, 2, 3600, 5));
     private final JCheckBox perThread = new JCheckBox("Per thread");
     private final JButton start = new JButton("Start Profiling", Icons.of("flame"));
     private final JButton stop = new JButton("Stop", Icons.of("square"));
@@ -114,9 +114,20 @@ final class ProfileTab extends JPanel {
 
     /** Profiles {@code target} on request (null: shows {@code opened}, read from a file). */
     ProfileTab(String source, Profiler.Target target, List<Profile> opened) {
+        this(source, target, opened, LogsiftContext.standard());
+    }
+
+    /** The same, keeping its choices in {@code ctx} (a {@link JvmView} of another program, which never profiles). */
+    ProfileTab(String source, Profiler.Target target, List<Profile> opened, LogsiftContext ctx) {
         super(new BorderLayout());
         this.source = source;
         this.target = target;
+        this.ctx = ctx;
+        if (target != null) {
+            method.setText(ctx.prefs().get("profile.method", ""));
+            latency.setValue(ctx.prefs().getInt("profile.latency", 50));
+            seconds.setValue(Math.max(2, Math.min(3600, ctx.prefs().getInt("profile.seconds", 30))));
+        }
 
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
@@ -377,7 +388,7 @@ final class ProfileTab extends JPanel {
                 engine.removeAllItems();
                 engines.forEach(engine::addItem);
                 hardware.setModel(new DefaultComboBoxModel<>(hw.toArray(String[]::new)));
-                String lastHw = AppState.prefs().get("profile.hardware", "cache-misses");
+                String lastHw = ctx.prefs().get("profile.hardware", "cache-misses");
                 if (hw.contains(lastHw)) {
                     hardware.setSelectedItem(lastHw);
                 }
@@ -400,7 +411,7 @@ final class ProfileTab extends JPanel {
         List<Profiler.Mode> modes = e == Profiler.Engine.ASYNC_PROFILER ? asyncModes : target.modes(e);
         filling = true;
         mode.setModel(new DefaultComboBoxModel<>(modes.toArray(Profiler.Mode[]::new)));
-        String last = AppState.prefs().get("profile.modeName", Profiler.Mode.CPU.name());
+        String last = ctx.prefs().get("profile.modeName", Profiler.Mode.CPU.name());
         Profiler.Mode pick = was != null && modes.contains(was) ? was
                 : modes.stream().filter(m -> m.name().equals(last)).findFirst().orElse(modes.get(0));
         mode.setSelectedItem(pick);
@@ -436,7 +447,7 @@ final class ProfileTab extends JPanel {
             List<String> hw = target.hardwareEvents();
             SwingUtilities.invokeLater(() -> {
                 hardware.setModel(new DefaultComboBoxModel<>(hw.toArray(String[]::new)));
-                String lastHw = AppState.prefs().get("profile.hardware", "cache-misses");
+                String lastHw = ctx.prefs().get("profile.hardware", "cache-misses");
                 if (hw.contains(lastHw)) {
                     hardware.setSelectedItem(lastHw);
                 }
@@ -502,6 +513,16 @@ final class ProfileTab extends JPanel {
         return graph.profile();
     }
 
+    /** Puts the focus in the box that highlights methods. */
+    void focusSearch() {
+        search.requestFocusInWindow();
+        search.selectAll();
+    }
+
+    JTextField searchForTest() {
+        return search;
+    }
+
     FlameGraph graphForTest() {
         return graph;
     }
@@ -564,12 +585,12 @@ final class ProfileTab extends JPanel {
             status.setText(problem);
             return;
         }
-        AppState.prefs().putInt("profile.seconds", req.seconds());
-        AppState.prefs().put("profile.modeName", m.name());
-        AppState.prefs().put("profile.method", method.getText().trim());
-        AppState.prefs().putInt("profile.latency", req.latencyMs());
+        ctx.prefs().putInt("profile.seconds", req.seconds());
+        ctx.prefs().put("profile.modeName", m.name());
+        ctx.prefs().put("profile.method", method.getText().trim());
+        ctx.prefs().putInt("profile.latency", req.latencyMs());
         if (hardware.getSelectedItem() != null) {
-            AppState.prefs().put("profile.hardware", (String) hardware.getSelectedItem());
+            ctx.prefs().put("profile.hardware", (String) hardware.getSelectedItem());
         }
         AtomicBoolean cancel = new AtomicBoolean();
         running = cancel;
@@ -817,7 +838,7 @@ final class ProfileTab extends JPanel {
         matched.setText(any ? FlameGraph.pct(Math.round(graph.matchedShare() * 1000), 1000) + " of what is shown" : " ");
     }
 
-    private void saveDialog() {
+    void saveDialog() {
         Profile p = graph.profile();
         if (p == null) {
             return;

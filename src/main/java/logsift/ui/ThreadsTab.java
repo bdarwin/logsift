@@ -86,6 +86,8 @@ final class ThreadsTab extends JPanel {
 
     private final String source;
     private final Capture capture;
+    /** Where its view choices (grouping, recording) are kept. */
+    private final LogsiftContext ctx;
     private final List<ThreadDump> dumps = new ArrayList<>();
     private int current = -1;
     private ThreadAnalysis.Report report;
@@ -147,9 +149,15 @@ final class ThreadsTab extends JPanel {
 
     /** Dumps read from {@code source} (a file), or taken by {@code capture} (null for a file). */
     ThreadsTab(String source, List<ThreadDump> initial, Capture capture) {
+        this(source, initial, capture, LogsiftContext.standard());
+    }
+
+    /** The same, keeping its view choices in {@code ctx} (a {@link JvmView} of another program). */
+    ThreadsTab(String source, List<ThreadDump> initial, Capture capture, LogsiftContext ctx) {
         super(new BorderLayout());
         this.source = source;
         this.capture = capture;
+        this.ctx = ctx;
 
         // ---- top: which dump, what it is, capturing
         JPanel top = new JPanel(new BorderLayout(10, 0));
@@ -403,8 +411,8 @@ final class ThreadsTab extends JPanel {
     // ---------------------------------------------------------------- capturing
 
     private void recordDialog() {
-        JSpinner count = new JSpinner(new SpinnerNumberModel(AppState.prefs().getInt("threads.recordCount", 6), 2, 200, 1));
-        JSpinner every = new JSpinner(new SpinnerNumberModel(AppState.prefs().getInt("threads.recordSeconds", 5), 1, 600, 1));
+        JSpinner count = new JSpinner(new SpinnerNumberModel(ctx.prefs().getInt("threads.recordCount", 6), 2, 200, 1));
+        JSpinner every = new JSpinner(new SpinnerNumberModel(ctx.prefs().getInt("threads.recordSeconds", 5), 1, 600, 1));
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         p.add(new JLabel("Take"));
         p.add(count);
@@ -421,8 +429,8 @@ final class ThreadsTab extends JPanel {
                 JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             int n = (Integer) count.getValue();
             int s = (Integer) every.getValue();
-            AppState.prefs().putInt("threads.recordCount", n);
-            AppState.prefs().putInt("threads.recordSeconds", s);
+            ctx.prefs().putInt("threads.recordCount", n);
+            ctx.prefs().putInt("threads.recordSeconds", s);
             takeDumps(n, s * 1000L);
         }
     }
@@ -488,7 +496,7 @@ final class ThreadsTab extends JPanel {
         t.start();
     }
 
-    private void saveDialog() {
+    void saveDialog() {
         JFileChooser ch = new JFileChooser();
         String name = source.replaceAll("[^A-Za-z0-9._-]+", "-");
         ch.setSelectedFile(new java.io.File("threads-" + name + "-"
@@ -719,9 +727,9 @@ final class ThreadsTab extends JPanel {
         bar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         group.setMaximumSize(group.getPreferredSize());
         stateFilter.setMaximumSize(stateFilter.getPreferredSize());
-        group.setSelectedIndex(AppState.prefs().getInt("threads.group", 1));
+        group.setSelectedIndex(ctx.prefs().getInt("threads.group", 1));
         group.addActionListener(e -> {
-            AppState.prefs().putInt("threads.group", group.getSelectedIndex());
+            ctx.prefs().putInt("threads.group", group.getSelectedIndex());
             refilter();
         });
         stateFilter.addActionListener(e -> refilter());
@@ -1465,6 +1473,17 @@ final class ThreadsTab extends JPanel {
 
     JTabbedPane viewsForTest() {
         return views;
+    }
+
+    /** Puts the focus in the search of names and stacks (the Threads view shown). */
+    void focusSearch() {
+        views.setSelectedIndex(0);
+        search.requestFocusInWindow();
+        search.selectAll();
+    }
+
+    JTextField searchForTest() {
+        return search;
     }
 
     JComboBox<String> groupForTest() {

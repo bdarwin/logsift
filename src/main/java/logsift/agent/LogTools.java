@@ -1095,21 +1095,26 @@ public final class LogTools {
                 if (dumps.isEmpty()) {
                     throw new Tool.Failure("There is no thread dump in " + log.path().getFileName() + ".");
                 }
-                ThreadAnalysis.Report r = ThreadAnalysis.analyze(dumps);
-                StringBuilder b = new StringBuilder();
-                b.append(dumps.size()).append(dumps.size() == 1 ? " thread dump" : " thread dumps").append(". ")
-                        .append(r.summary()).append('\n');
-                int i = 0;
-                for (ThreadAnalysis.Finding f : r.findings()) {
-                    b.append(++i).append(". [").append(f.severity()).append("] ").append(f.title());
-                    if (f.detail() != null && !f.detail().isBlank()) {
-                        b.append(" — ").append(f.detail().replace('\n', ' '));
-                    }
-                    if (!f.keys().isEmpty()) {
-                        b.append("\n   threads: ").append(cut(String.join(", ", f.keys()), 500));
-                    }
-                    b.append('\n');
-                }
-                return w.finish(b.toString().stripTrailing(), maxChars(a));
+                return w.finish(threadsText(dumps), maxChars(a));
             });
+
+    /** Thread dumps explained: how many, the summary, and each finding with its threads. */
+    static String threadsText(List<ThreadDump> dumps) {
+        ThreadAnalysis.Report r = ThreadAnalysis.analyze(dumps);
+        StringBuilder b = new StringBuilder();
+        b.append(dumps.size()).append(dumps.size() == 1 ? " thread dump" : " thread dumps").append(". ")
+                .append(r.summary()).append('\n');
+        int i = 0;
+        for (ThreadAnalysis.Finding f : r.findings()) {
+            b.append(++i).append(". [").append(f.severity()).append("] ").append(f.title());
+            if (f.detail() != null && !f.detail().isBlank()) {
+                b.append(" — ").append(f.detail().replace('\n', ' '));
+            }
+            if (!f.keys().isEmpty()) {
+                b.append("\n   threads: ").append(cut(String.join(", ", f.keys()), 500));
+            }
+            b.append('\n');
+        }
+        return b.toString().stripTrailing();
+    }
 }

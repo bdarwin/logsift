@@ -38,6 +38,10 @@ import logsift.heap.HeapFindings;
 final class HeapCompareTab extends JPanel {
     private final Path before;
     private final Path after;
+    /** The folder for the indexes of big dumps. */
+    private final Path home;
+    /** Reading or comparing (until the comparison is shown, or why it couldn't be is). */
+    private volatile boolean loading = true;
     private final AtomicBoolean cancel = new AtomicBoolean();
     private Runnable changed = () -> { };
     private volatile HeapDump a;
@@ -56,6 +60,12 @@ final class HeapCompareTab extends JPanel {
 
     /** {@code before} and {@code after} are put in order by when they were taken once read. */
     HeapCompareTab(Path before, Path after) {
+        this(before, after, AppState.home());
+    }
+
+    /** The same, the indexes of big dumps in {@code home}'s {@code heap-index} folder (a {@link JvmView}'s context). */
+    HeapCompareTab(Path before, Path after, Path home) {
+        this.home = home;
         this.before = before.toAbsolutePath().normalize();
         this.after = after.toAbsolutePath().normalize();
         setLayout(cards);
@@ -78,6 +88,18 @@ final class HeapCompareTab extends JPanel {
 
     void onChanged(Runnable r) {
         changed = r;
+    }
+
+    /** Whether the dumps are being read or compared. */
+    boolean isLoading() {
+        return loading;
+    }
+
+    /** The two dumps, the earlier first once they are read. */
+    List<Path> files() {
+        HeapDump x = a;
+        HeapDump y = b;
+        return List.of(x != null ? x.file() : before, y != null ? y.file() : after);
     }
 
     void close() {
@@ -117,7 +139,7 @@ final class HeapCompareTab extends JPanel {
 
     private HeapDump read(Path f, int which) throws Exception {
         Path work = HeapDump.needsDisk(Files.size(f))
-                ? AppState.home().resolve("heap-index").resolve(java.util.UUID.randomUUID().toString()) : null;
+                ? home.resolve("heap-index").resolve(java.util.UUID.randomUUID().toString()) : null;
         String name = f.getFileName().toString();
         return HeapDump.open(f, work, (stage, x) -> SwingUtilities.invokeLater(() -> {
             loadingText.setText(name + ": " + stage.toLowerCase(java.util.Locale.ROOT) + "…");
@@ -132,7 +154,8 @@ final class HeapCompareTab extends JPanel {
             HeapDump x = null;
             HeapDump y = null;
             try {
-                String room = HeapDump.roomProblem(AppState.home().resolve("heap-index"), Files.size(before),
+                HeapDumpTab.tidyOnce(home);
+                String room = HeapDump.roomProblem(home.resolve("heap-index"), Files.size(before),
                         Files.size(after));
                 if (room != null) {
                     SwingUtilities.invokeLater(() -> failed(room));
@@ -158,6 +181,7 @@ final class HeapCompareTab extends JPanel {
                     a = fx;
                     b = fy;
                     report = r;
+                    loading = false;
                     show(r);
                 });
             } catch (CancellationException e) {
@@ -185,6 +209,7 @@ final class HeapCompareTab extends JPanel {
     }
 
     private void failed(String text) {
+        loading = false;
         // wrapped: a message about disk space names a folder and can be long
         loadingText.setText("<html><div style='width:420px'>" + text.replace("&", "&amp;").replace("<", "&lt;")
                 + "</div></html>");

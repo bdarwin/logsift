@@ -382,9 +382,15 @@ public final class TraceTools {
             "Explains a profile file: a Java Flight Recorder recording (.jfr, also async-profiler's) or collapsed "
                     + "stacks (async-profiler or flame graph text: frame;frame;frame count). For each kind it holds "
                     + "(CPU, wall clock, allocations, locks…): the total, the methods with the most time of their own "
-                    + "and with what they call (with %), the hottest stacks, and which are the program's own code.",
+                    + "and with what they call (with %), the hottest stacks, and which are the program's own code. "
+                    + "With method, as the flame graph's Only, Without and Callers of: only the stacks through that "
+                    + "method, all the others, or who calls it.",
             new Tool.Schema().string("path", "The profile file's path.", true)
                     .integer("limit", "Most methods per list (default 15).", false)
+                    .string("method", "A method (com.acme.Api.handle, or the end of its name: Api.handle) to focus on.",
+                            false)
+                    .choice("focus", "With method: only (default: the stacks through it), without (all the others) "
+                            + "or callers (who calls it, innermost first).", false, "only", "without", "callers")
                     .integer("max_chars", "Longest answer (default 24000).", false).build(),
             (a, w) -> {
                 Path file = w.check(Workspace.path(a.string("path")), "read the profile");
@@ -400,11 +406,89 @@ public final class TraceTools {
                     throw new Tool.Failure(e.getMessage());
                 }
                 StringBuilder b = new StringBuilder();
-                for (Profile p : profiles) {
-                    profileText(b, p, limit);
+                if (a.has("focus") && !a.has("method")) {
+                    throw new Tool.Failure("focus needs method: the method to focus on.");
+                }
+                if (a.has("method")) {
+                    String focus = a.string("focus", "only");
+                    if (!List.of("only", "without", "callers").contains(focus)) {
+                        throw new Tool.Failure("focus must be only, without or callers, not " + focus);
+                    }
+                    focusText(b, profiles, a.string("method"), focus, limit);
+                } else {
+                    for (Profile p : profiles) {
+                        profileText(b, p, limit);
+                    }
                 }
                 return w.finish(b.toString().stripTrailing(), maxChars(a));
             });
+
+    /** A method of the profiles an agent named: its full name, or the end of it; the biggest if several. */
+    static String methodNamed(List<Profile> profiles, String q) throws Tool.Failure {
+        String want = q.strip();
+        Map<String, Long> hits = new java.util.LinkedHashMap<>();
+        for (Profile p : profiles) {
+            for (Profile.Method m : p.hottest(Integer.MAX_VALUE)) {
+                if (m.name().equals(want)) {
+                    return m.name();
+                }
+                if (m.name().endsWith("." + want) || m.name().endsWith("::" + want)) {
+                    hits.merge(m.name(), m.total(), Long::sum);
+                }
+            }
+        }
+        if (hits.isEmpty()) {
+            throw new Tool.Failure("No method " + want + " in the profile. Call analyze_profile without method for the "
+                    + "methods in it.");
+        }
+        return hits.entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey();
+    }
+
+    /** The profiles focused on a method: only its stacks, all the others, or who calls it. */
+    static void focusText(StringBuilder b, List<Profile> profiles, String method, String focus, int limit)
+            throws Tool.Failure {
+        String frame = methodNamed(profiles, method);
+        for (Profile p : profiles) {
+            if (p.find(frame).isEmpty()) {
+                b.append(p.title()).append(": ").append(LogTools.cut(frame, 200)).append(" isn't in it.\n\n");
+                continue;
+            }
+            switch (focus) {
+                case "callers" -> callersText(b, p, frame, limit);
+                case "without" -> {
+                    b.append("Without the stacks through ").append(LogTools.cut(frame, 200)).append(":\n");
+                    profileText(b, p.filtered(frame, false), limit);
+                }
+                default -> {
+                    b.append("Only the stacks through ").append(LogTools.cut(frame, 200)).append(":\n");
+                    profileText(b, p.filtered(frame, true), limit);
+                }
+            }
+        }
+    }
+
+    private static void callersText(StringBuilder b, Profile p, String frame, int limit) {
+        Profile c = p.callersOf(frame);
+        long total = p.total();
+        b.append(p.title()).append(": ").append(LogTools.cut(frame, 200)).append(", with what it calls: ")
+                .append(p.amount(c.total())).append(" (").append(pct(c.total(), total)).append(")\n");
+        record Chain(List<String> frames, long weight) {}
+        List<Chain> paths = new ArrayList<>();
+        c.forEachStack((path, w) -> paths.add(new Chain(path.stream().map(Profile.Node::name).toList(), w)));
+        paths.sort(Comparator.comparingLong(Chain::weight).reversed());
+        b.append("Who calls it (the method first, then its caller, and so on):\n");
+        for (int i = 0; i < paths.size() && i < limit; i++) {
+            Chain x = paths.get(i);
+            b.append(String.format(Locale.ROOT, "%d. %s (%s)\n", i + 1, p.amount(x.weight()), pct(x.weight(), total)));
+            for (int k = 0; k < x.frames().size() && k < 8; k++) {
+                b.append("     ").append(k == 0 ? "" : "← ").append(LogTools.cut(x.frames().get(k), 200)).append('\n');
+            }
+            if (x.frames().size() > 8) {
+                b.append("     ← … ").append(x.frames().size() - 8).append(" more\n");
+            }
+        }
+        b.append('\n');
+    }
 
     /** A method of the JDK, the JVM or the system rather than the program's own. */
     static boolean system(Profile.Method m) {

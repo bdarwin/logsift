@@ -174,6 +174,7 @@ The [assistant](assistant.md) and [coding agents](agents.md) can ask about a hea
 | `heap_waste` | Wasted memory | Copies of the same strings (the text, how many, where they are kept) and empty or mostly empty collections, each with a sample object |
 | `heap_classes` | Classes | Objects, size and retained size per class, filtered by name and sorted |
 | `heap_map` | Map | The boxes of the map in words, three levels deep |
+| `heap_threads` | Threads | The threads in the dump explained as thread dumps are (deadlocks, lock queues, busy pools), then their stacks (`stacks=false` leaves them out) |
 
 Try asking the assistant:
 
@@ -185,6 +186,10 @@ Try asking the assistant:
 The dump is read once and kept open for the agent's session, so the second and later questions answer at once; a big dump first says it is still reading, and the agent asks again. The agent's copy is separate from a tab you have open. It is closed after 10 minutes without a question, or when the agent reads a third dump.
 
 **A dump on a server:** the agent gives the server (`deploy@prod-7`, as in Log Locations) and the dump's path there. It goes as when you choose **Open Heap Dump on a Server…**, and you are asked each step: first whether Logsift may sign in to look (once per server for a chat), then whether to read it there, with what it takes on that machine, or (`on_server=copy_here`) to copy it to this computer. Without Logsift's window to ask in, it is refused. The reader the agent started is stopped when its session ends; nothing else is removed on the server, and the dump stays where it is. Comparing two dumps (`compare_heap_dumps`) works with dumps on this computer.
+
+## In your own program
+
+A Java Swing program can show a heap dump explained, or two compared, as this tab does, in a window of its own: see [JVM views in your program](embedding-jvm.md).
 
 ## Limits
 

@@ -151,6 +151,40 @@ class TraceToolsTest {
     }
 
     @Test
+    void focusesOnAMethodAsTheFlameGraphDoes() throws Exception {
+        Path p = Files.writeString(logs.resolve("focus.collapsed"), """
+                java.lang.Thread.run;com.acme.App.main;com.acme.Pricing.compute 70
+                java.lang.Thread.run;com.acme.App.main;java.util.HashMap.get 20
+                java.lang.Thread.run;com.acme.Jobs.nightly;com.acme.Pricing.compute 5
+                java.lang.Thread.run;com.acme.App.main;com.acme.Db.query;java.net.SocketInputStream.read 10
+                """);
+        String only = run(TraceTools.ANALYZE_PROFILE, "path", p.toString(), "method", "Pricing.compute");
+        assertTrue(only.startsWith("Only the stacks through com.acme.Pricing.compute:\nfocus.collapsed: 75 samples."),
+                only);
+        assertFalse(only.contains("HashMap.get"), only);
+
+        String without = run(TraceTools.ANALYZE_PROFILE, "path", p.toString(), "method", "com.acme.Pricing.compute",
+                "focus", "without");
+        assertTrue(without.contains("focus.collapsed: 30 samples."), without);
+        assertFalse(without.contains("Pricing.compute  "), without);
+
+        String callers = run(TraceTools.ANALYZE_PROFILE, "path", p.toString(), "method", "Pricing.compute", "focus",
+                "callers");
+        assertTrue(callers.contains("com.acme.Pricing.compute, with what it calls: 75 samples (71.4%)"), callers);
+        assertTrue(callers.contains("1. 70 samples (66.7%)\n     com.acme.Pricing.compute\n     ← com.acme.App.main\n"
+                + "     ← java.lang.Thread.run"), callers);
+        assertTrue(callers.contains("2. 5 samples (4.8%)\n     com.acme.Pricing.compute\n     ← com.acme.Jobs.nightly"),
+                callers);
+
+        Tool.Failure none = assertThrows(Tool.Failure.class,
+                () -> run(TraceTools.ANALYZE_PROFILE, "path", p.toString(), "method", "Nowhere.run"));
+        assertTrue(none.getMessage().startsWith("No method Nowhere.run in the profile"), none.getMessage());
+        Tool.Failure noMethod = assertThrows(Tool.Failure.class,
+                () -> run(TraceTools.ANALYZE_PROFILE, "path", p.toString(), "focus", "callers"));
+        assertTrue(noMethod.getMessage().contains("focus needs method"), noMethod.getMessage());
+    }
+
+    @Test
     void explainsAFlightRecording() throws Exception {
         // some machines (virtual ARM ones) take a while to give CPU samples: record until there are some
         Path jfr = logs.resolve("cpu.jfr");

@@ -263,6 +263,10 @@ Double-click a row to see its longest pause in the log. Click a header to sort.
 
 Every collection, pause and stall, one per row: **Time** (the clock time, or seconds since the JVM started), **GC** (its number), **Kind** (Young, Mixed, Full, Remark, Cleanup, Initial mark, Other pause, Concurrent, Allocation stall), **What**, **Why**, **Before**, **After**, **Heap size**, **Took** and **Trouble** (such as *to-space exhausted*). Click a header to sort, for example by **Took** to find the longest; double-click a row to see it in the log.
 
+## In your own program
+
+A Java Swing program can show a GC log explained, as this tab does, in a window of its own: see [JVM views in your program](embedding-jvm.md).
+
 ## Limits
 
 - HotSpot GC logs only (Java 8 and later). OpenJ9's verbose GC (XML) isn't read.
