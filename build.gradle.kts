@@ -356,12 +356,12 @@ val testJvms by tasks.registering(JavaExec::class) {
     args = listOf(testDataDir, (project.findProperty("jmxPort") ?: "9010").toString())
 }
 
-// Logsift's log viewer and assistant in a program of its own (its own folder for what they
-// remember, their actions in its menus, Logsift's tools seeing the same logs):
+// Logsift's log viewer, assistant and comparison in a program of its own (its own folder for what
+// they remember, their actions in its menus, Logsift's tools seeing the same logs):
 //   ./gradlew embedDemo                       (a sample log)
 //   ./gradlew embedDemo --args="/var/log/app.log"
 val embedDemo by tasks.registering(JavaExec::class) {
-    description = "Shows Logsift's log viewer and assistant embedded in a plain Swing window."
+    description = "Shows Logsift's log viewer, assistant and comparison embedded in a plain Swing window."
     group = "application"
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "logsift.tools.EmbedDemo"

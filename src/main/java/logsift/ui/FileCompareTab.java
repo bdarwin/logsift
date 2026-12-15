@@ -23,9 +23,10 @@ import logsift.core.diff.CsvFile;
 /**
  * The Compare tab: a file browser on each side (folders, zips, and zips inside zips) to choose
  * the two files, and Compare. The comparison then takes the tab; its Choose Files shows the
- * browsers again in the table's place. CSV and TSV files are compared as tables.
+ * browsers again in the table's place. CSV and TSV files are compared as tables. In another
+ * program it is a {@link CompareView}, made by {@link CompareView#builder}.
  */
-final class FileCompareTab extends JPanel {
+final class FileCompareTab extends CompareView {
 
     interface Host {
         /** Opens a file (or selects its tab) at a line (0-based). */
@@ -45,9 +46,55 @@ final class FileCompareTab extends JPanel {
 
         /** A file of a folder comparison, opened as a log. */
         default void openFile(Path file) {}
+
+        /** Whether {@link #openLine} does something (else Open … at Line isn't offered). */
+        default boolean opensLines() {
+            return true;
+        }
+
+        /** Whether {@link #openFile} does something (else a folder comparison's Open … File isn't offered). */
+        default boolean opensFiles() {
+            return true;
+        }
+    }
+
+    /** Unpacks a file in a zip ({@code entry}), or a .gz ({@code entry} null), to a copy to read. */
+    interface Unpacker {
+        Path unpack(Path archive, String entry) throws IOException;
+    }
+
+    /**
+     * How a file to compare is read: a .gz, or a file in a zip ({@code x.zip/dir/file}), through
+     * the unpacked copy {@code unpack} gives; folders and zips refused.
+     */
+    static CsvCompareTab.Side sideOf(Path p, Unpacker unpack) throws IOException {
+        Path abs = p.toAbsolutePath().normalize();
+        if (java.nio.file.Files.isDirectory(abs)) {
+            throw new IOException(abs.getFileName() + " is a folder: choose a file in it");
+        }
+        if (logsift.core.Archives.isZip(abs)) {
+            throw new IOException(abs.getFileName() + " is a zip: open it and choose a file in it");
+        }
+        logsift.core.Archives.Located in = logsift.core.Archives.locate(abs);
+        if (in != null) {
+            Path copy = unpack.unpack(in.zip(), in.entry());
+            return new CsvCompareTab.Side(copy, abs,
+                    logsift.core.Archives.gunzippedName(logsift.core.Archives.baseName(in.entry())));
+        }
+        if (logsift.core.Archives.isGzip(abs)) {
+            Path copy = unpack.unpack(abs, null);
+            return new CsvCompareTab.Side(copy, abs, logsift.core.Archives.gunzippedName(abs.getFileName().toString()));
+        }
+        return CsvCompareTab.Side.of(abs);
     }
 
     private final Host host;
+    private final LogsiftContext ctx;
+    /** Whether the file browsers are offered (Choose Files); off: only the files given are compared. */
+    private final boolean chooser;
+    private boolean closed;
+    private boolean embedded;
+    private CompareViewActions actions;
     private final FileNavigator[] nav = {
         new FileNavigator("Left (older)", Theme.color("Logsift.diff.left", 0xDC2626)),
         new FileNavigator("Right (newer)", Theme.color("Logsift.diff.right", 0x16A34A))
@@ -65,8 +112,17 @@ final class FileCompareTab extends JPanel {
     private boolean busy;
 
     FileCompareTab(Path left, Path right, Path near, Host host) {
-        super(new BorderLayout());
+        this(left, right, near, host, LogsiftContext.standard(), true);
+    }
+
+    /**
+     * A Compare tab keeping its view choices in {@code ctx}. Without the {@code chooser}, the
+     * file browsers are never shown: {@code left} and {@code right} are compared at once.
+     */
+    FileCompareTab(Path left, Path right, Path near, Host host, LogsiftContext ctx, boolean chooser) {
         this.host = host;
+        this.ctx = ctx;
+        this.chooser = chooser;
 
         sides.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 0));
         sides.add(nav[0]);
@@ -92,6 +148,15 @@ final class FileCompareTab extends JPanel {
         bar.add(status);
         add(bar, BorderLayout.NORTH);
 
+        if (!chooser) {
+            // only the files given: "Reading the files…" until they are compared
+            bar.remove(swap);
+            bar.remove(compare);
+            if (left != null && right != null) {
+                compareFrom(left, right, false);
+            }
+            return;
+        }
         JLabel hint = new JLabel("Choose a file on each side and click Compare. CSV and TSV files are compared as"
                 + " tables: rows are matched by key columns, in any order. Files can be dropped on a side too.");
         hint.setForeground(Theme.uiColor("Label.disabledForeground", Color.GRAY));
@@ -164,7 +229,7 @@ final class FileCompareTab extends JPanel {
     }
 
     /** Shows the file browsers (before the first comparison they always are). */
-    private void showChooser(boolean on) {
+    private void showChooser0(boolean on) {
         if (csv != null) {
             csv.showDrawer(on);
         }
@@ -201,6 +266,9 @@ final class FileCompareTab extends JPanel {
     }
 
     private void updateButtons() {
+        if (!chooser) {
+            return; // nothing to choose: the status says what is compared, or why not
+        }
         FileBrowse.Item a = nav[0].selected();
         FileBrowse.Item b = nav[1].selected();
         boolean folders = container(a) && container(b);
@@ -267,7 +335,7 @@ final class FileCompareTab extends JPanel {
             } else if (!nav[0].isLoadingForTest() && !nav[1].isLoadingForTest()) {
                 // the browsers are done and don't show the files (one isn't there): compare what was asked
                 t.stop();
-                compare(left, right);
+                compare(left, right, false);
             }
         });
         t.start();
@@ -287,18 +355,14 @@ final class FileCompareTab extends JPanel {
             return;
         }
         if (comparing() && chosenAreCompared()) {
-            showChooser(false);
+            showChooser0(false);
             return;
         }
         if (folders) {
             showFolders(a.path(), b.path());
             return;
         }
-        compare(a.path(), b.path());
-    }
-
-    private void compare(Path left, Path right) {
-        compare(left, right, false);
+        compare(a.path(), b.path(), false);
     }
 
     /** The most a text compared may have (both sides are read into memory). */
@@ -317,6 +381,7 @@ final class FileCompareTab extends JPanel {
         if (csv != null) {
             csv.filesChosen(false, "Reading the files…");
         }
+        fireStatus();
         Thread t = new Thread(() -> {
             List<CsvCompareTab.Side> got = new ArrayList<>();
             List<CsvFile> opened = new ArrayList<>();
@@ -372,6 +437,7 @@ final class FileCompareTab extends JPanel {
                         text.filesChosen(true, err);
                     }
                     host.note(err);
+                    changed();
                     return;
                 }
                 status.setToolTipText(null);
@@ -417,7 +483,7 @@ final class FileCompareTab extends JPanel {
         add(text, BorderLayout.CENTER);
         revalidate();
         repaint();
-        host.titleChanged(this);
+        changed();
     }
 
     private void closeShown() {
@@ -426,7 +492,10 @@ final class FileCompareTab extends JPanel {
             csv = null;
         }
         text = null;
-        folder = null;
+        if (folder != null) {
+            folder.close();
+            folder = null;
+        }
     }
 
     /** Shows two folders (or zips) compared. */
@@ -439,7 +508,7 @@ final class FileCompareTab extends JPanel {
         add(folder, BorderLayout.CENTER);
         revalidate();
         repaint();
-        host.titleChanged(this);
+        changed();
         updateButtons();
     }
 
@@ -456,12 +525,12 @@ final class FileCompareTab extends JPanel {
 
         @Override
         public void titleChanged(FolderCompareTab tab) {
-            host.titleChanged(FileCompareTab.this);
+            changed();
         }
 
         @Override
         public JComponent drawer() {
-            return sides;
+            return chooser ? sides : null;
         }
 
         @Override
@@ -470,6 +539,7 @@ final class FileCompareTab extends JPanel {
                 scrollBrowsers();
                 updateButtons();
             }
+            updateActions();
         }
 
         @Override
@@ -479,6 +549,17 @@ final class FileCompareTab extends JPanel {
             }
             runCompare();
             return true;
+        }
+
+        @Override
+        public boolean opensFiles() {
+            return host.opensFiles();
+        }
+
+        @Override
+        public void done() {
+            fireStatus();
+            updateActions();
         }
     };
 
@@ -497,16 +578,16 @@ final class FileCompareTab extends JPanel {
         public void titleChanged(TextCompareTab tab) {
             for (int s = 0; s < 2; s++) {
                 Path p = tab.sideForTest(s).open();
-                if (!selectedIs(s, p)) {
+                if (chooser && !selectedIs(s, p)) {
                     nav[s].reveal(p);
                 }
             }
-            host.titleChanged(FileCompareTab.this);
+            changed();
         }
 
         @Override
         public JComponent drawer() {
-            return sides;
+            return chooser ? sides : null;
         }
 
         @Override
@@ -515,6 +596,7 @@ final class FileCompareTab extends JPanel {
                 scrollBrowsers();
                 updateButtons();
             }
+            updateActions();
         }
 
         @Override
@@ -536,6 +618,16 @@ final class FileCompareTab extends JPanel {
             compare(text.sideForTest(0).open(), text.sideForTest(1).open(), false);
             return true;
         }
+
+        @Override
+        public boolean opensLines() {
+            return host.opensLines();
+        }
+
+        @Override
+        public LogsiftContext context() {
+            return ctx;
+        }
     };
 
     private void show(CsvCompareTab.Side a, CsvCompareTab.Side b, CsvFile fa, CsvFile fb) {
@@ -545,7 +637,7 @@ final class FileCompareTab extends JPanel {
         add(csv, BorderLayout.CENTER);
         revalidate();
         repaint();
-        host.titleChanged(this);
+        changed();
     }
 
     private final CsvCompareTab.Host csvHost = new CsvCompareTab.Host() {
@@ -559,11 +651,11 @@ final class FileCompareTab extends JPanel {
             // files dropped on the comparison (or swapped there): the browsers show them too
             for (int s = 0; s < 2; s++) {
                 Path p = tab.sideForTest(s).open();
-                if (!selectedIs(s, p)) {
+                if (chooser && !selectedIs(s, p)) {
                     nav[s].reveal(p);
                 }
             }
-            host.titleChanged(FileCompareTab.this);
+            changed();
         }
 
         @Override
@@ -573,7 +665,7 @@ final class FileCompareTab extends JPanel {
 
         @Override
         public JComponent drawer() {
-            return sides;
+            return chooser ? sides : null;
         }
 
         @Override
@@ -582,6 +674,7 @@ final class FileCompareTab extends JPanel {
                 scrollBrowsers();
                 updateButtons();
             }
+            updateActions();
         }
 
         @Override
@@ -601,9 +694,104 @@ final class FileCompareTab extends JPanel {
                 compare(csv.sideForTest(0).open(), csv.sideForTest(1).open(), true);
             }
         }
+
+        @Override
+        public void done() {
+            fireStatus();
+            updateActions();
+        }
+
+        @Override
+        public boolean opensLines() {
+            return host.opensLines();
+        }
+
+        @Override
+        public LogsiftContext context() {
+            return ctx;
+        }
     };
 
-    String title() {
+    // ---------------------------------------------------------------- the public view (CompareView)
+
+    /** The title changed (other files, a file saved): the owner, the listeners and the actions hear it. */
+    private void changed() {
+        host.titleChanged(this);
+        fireStatus();
+        updateActions();
+    }
+
+    private void updateActions() {
+        if (actions != null) {
+            actions.update();
+        }
+    }
+
+    /** Made by {@link CompareView.Builder}: in another program, its shortcuts work without menus. */
+    void embedded() {
+        embedded = true;
+        actions().bindKeys(this);
+    }
+
+    boolean embeddedForTest() {
+        return embedded;
+    }
+
+    @Override
+    public LogsiftContext context() {
+        return ctx;
+    }
+
+    @Override
+    public Kind kind() {
+        return csv != null ? Kind.TABLE : text != null ? Kind.TEXT : folder != null ? Kind.FOLDERS : Kind.NONE;
+    }
+
+    @Override
+    public Path left() {
+        return compared(0);
+    }
+
+    @Override
+    public Path right() {
+        return compared(1);
+    }
+
+    @Override
+    public void compare(Path left, Path right) {
+        compareFrom(left, right, false);
+    }
+
+    @Override
+    public void compareAsText(Path left, Path right) {
+        compareFrom(left, right, true);
+    }
+
+    /** Compares two files (or folders, or zips), shown in the browsers too. */
+    private void compareFrom(Path left, Path right, boolean asText) {
+        if (closed) {
+            return;
+        }
+        Path a = left.toAbsolutePath().normalize();
+        Path b = right.toAbsolutePath().normalize();
+        if (chooser) {
+            nav[0].reveal(a);
+            nav[1].reveal(b);
+        }
+        if (folderLike(a) && folderLike(b)) {
+            showFolders(a, b);
+        } else {
+            compare(a, b, asText);
+        }
+    }
+
+    /** A folder, or a zip on disk: compared as folders. */
+    private static boolean folderLike(Path p) {
+        return java.nio.file.Files.isDirectory(p) || logsift.core.Archives.isZip(p) && java.nio.file.Files.isRegularFile(p);
+    }
+
+    @Override
+    public String title() {
         return csv != null ? csv.title() : text != null ? text.title() : folder != null ? folder.title() : "Compare";
     }
 
@@ -611,7 +799,8 @@ final class FileCompareTab extends JPanel {
         return comparing() ? compared(0) + "  ↔  " + compared(1) : "Choose two files to compare";
     }
 
-    String statusText() {
+    @Override
+    public String statusText() {
         return csv != null ? csv.statusText() : text != null ? text.statusText() : folder != null ? folder.statusText()
                 : status.getText();
     }
@@ -620,7 +809,8 @@ final class FileCompareTab extends JPanel {
      * Ctrl+F: the comparison's own search (a table's "search in results", a text comparison's
      * find, a folder comparison's "find a name"); false when nothing is compared yet.
      */
-    boolean focusFind() {
+    @Override
+    public boolean focusFind() {
         if (csv != null) {
             csv.focusFind();
         } else if (text != null) {
@@ -634,8 +824,32 @@ final class FileCompareTab extends JPanel {
     }
 
     /** F3: the text comparison's next (or previous) match; false if there is none to go to. */
-    boolean findNext(boolean forward) {
+    @Override
+    public boolean findNext(boolean forward) {
         return text != null && text.findNext(forward);
+    }
+
+    /** F7: the next (or previous) difference of a text or table comparison. */
+    @Override
+    public boolean nextDifference(boolean forward) {
+        return csv != null ? csv.nextChange(forward) : text != null && text.nextChange(forward);
+    }
+
+    @Override
+    public boolean hasChooser() {
+        return chooser;
+    }
+
+    @Override
+    public void showChooser(boolean on) {
+        if (chooser && comparing() && !closed) {
+            showChooser0(on);
+        }
+    }
+
+    @Override
+    public boolean isChooserShown() {
+        return chooser && chooserShownForTest();
     }
 
     /** The comparison shown, or null before the first one. */
@@ -648,11 +862,35 @@ final class FileCompareTab extends JPanel {
         return text;
     }
 
-    boolean isBusy() {
-        return busy || csv != null && csv.isBusy();
+    @Override
+    public boolean hasUnsavedChanges() {
+        return text != null && (text.edited(0) || text.edited(1));
     }
 
-    void close() {
+    @Override
+    public boolean isBusy() {
+        return busy || csv != null && csv.isBusy() || folder != null && folder.isRunning();
+    }
+
+    @Override
+    public CompareViewActions actions() {
+        if (actions == null) {
+            actions = new CompareViewActions(this);
+        }
+        return actions;
+    }
+
+    @Override
+    public boolean isClosed() {
+        return closed;
+    }
+
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
         generation++;
         for (FileNavigator n : nav) {
             n.close();
@@ -660,6 +898,11 @@ final class FileCompareTab extends JPanel {
         if (csv != null) {
             csv.close();
         }
+        if (folder != null) {
+            folder.close();
+        }
+        updateActions();
+        fireClosed();
     }
 
     FileNavigator navigatorForTest(int side) {

@@ -84,6 +84,16 @@ final class TextCompareTab extends JPanel {
         default boolean asTable() {
             return false;
         }
+
+        /** Whether {@link #openLine} does something (else Open … at Line isn't offered). */
+        default boolean opensLines() {
+            return true;
+        }
+
+        /** Where the comparison keeps its view choices (folding). */
+        default LogsiftContext context() {
+            return LogsiftContext.standard();
+        }
     }
 
     /** A file compared: where it is read from, where it is, its name; its lines, encoding and line ends. */
@@ -145,7 +155,7 @@ final class TextCompareTab extends JPanel {
     private final Doc[] docs = new Doc[2];
     private TextDiff.Options options = TextDiff.Options.DEFAULT;
     private TextDiff.Result result;
-    private boolean fold = AppState.prefs().getBoolean("textCompareFold", false);
+    private boolean fold;
     private final Set<Integer> unfolded = new HashSet<>(); // folds opened (by their first result row)
     /** The rows shown: a result row, or -(n + 1) for a fold of n unchanged rows starting at {@link #foldStart}. */
     private int[] shown = new int[0];
@@ -178,6 +188,7 @@ final class TextCompareTab extends JPanel {
     TextCompareTab(Doc left, Doc right, Host host) {
         super(new BorderLayout());
         this.host = host;
+        fold = host.context().prefs().getBoolean("textCompareFold", false);
         docs[0] = left;
         docs[1] = right;
         for (int s = 0; s < 2; s++) {
@@ -212,7 +223,7 @@ final class TextCompareTab extends JPanel {
                 }
             });
             panes[s].getInputMap().put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_C,
-                    Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), "copy");
+                    UiKit.menuMask()), "copy");
             scrolls[s] = new JScrollPane(panes[s]);
             scrolls[s].setBorder(BorderFactory.createEmptyBorder());
             scrolls[s].getVerticalScrollBar().setUnitIncrement(panes[s].rowHeight());
@@ -317,7 +328,7 @@ final class TextCompareTab extends JPanel {
             fold = foldButton.isSelected();
             unfolded.clear();
             try {
-                AppState.prefs().putBoolean("textCompareFold", fold);
+                host.context().prefs().putBoolean("textCompareFold", fold);
             } catch (RuntimeException ex) {
                 // remembered next time if it can be
             }
@@ -432,6 +443,8 @@ final class TextCompareTab extends JPanel {
 
     /** The panes take equal halves; the gutter between them, the change marks at the end. */
     private final class BodyLayout implements LayoutManager {
+        private int laidOutHalf = -1;
+
         @Override
         public void addLayoutComponent(String name, Component c) {}
 
@@ -460,6 +473,15 @@ final class TextCompareTab extends JPanel {
             scrolls[1].setBounds(half + gw, 0, w - ow - half - gw, h);
             overview.setBounds(w - ow, 0, ow, h);
             fileRow.revalidate();
+            if (half != laidOutHalf) {
+                // the names above follow the panes: when the row was laid out first in this pass (its
+                // panes not sized yet), lay it out again once this pass is done
+                laidOutHalf = half;
+                SwingUtilities.invokeLater(() -> {
+                    fileRow.revalidate();
+                    fileRow.repaint();
+                });
+            }
         }
     }
 
@@ -746,7 +768,11 @@ final class TextCompareTab extends JPanel {
     }
 
     /** F7 / Shift+F7: the next (or previous) change, selected and scrolled to. */
-    void nextChange(boolean forward) {
+    /** Selects the next (or previous) change; false when there is none that way. */
+    boolean nextChange(boolean forward) {
+        if (result == null) {
+            return false;
+        }
         List<TextDiff.Block> blocks = result.blocks();
         int from = current >= 0 ? current : forward ? -1 : blocks.size();
         if (current < 0) {
@@ -761,9 +787,10 @@ final class TextCompareTab extends JPanel {
         for (int b = forward ? from + 1 : from - 1; b >= 0 && b < blocks.size(); b += forward ? 1 : -1) {
             if (blocks.get(b).isChange()) {
                 goTo(b);
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     private void goTo(int block) {
@@ -936,6 +963,9 @@ final class TextCompareTab extends JPanel {
     }
 
     private void open(int row, int side) {
+        if (!host.opensLines()) {
+            return;
+        }
         int line = panes[side].rows().line(row);
         if (line >= 0) {
             host.openLine(docs[side].side.open(), line);
@@ -1097,7 +1127,9 @@ final class TextCompareTab extends JPanel {
                 Icons.of("file-text"));
         open.setEnabled(line >= 0);
         open.addActionListener(a -> open(row, side));
-        m.add(open);
+        if (host.opensLines()) {
+            m.add(open);
+        }
         int b = blockOf(row);
         if (b >= 0 && result.blocks().get(b).isChange()) {
             m.addSeparator();

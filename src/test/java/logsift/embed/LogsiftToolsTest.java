@@ -61,6 +61,46 @@ class LogsiftToolsTest {
     }
 
     @Test
+    void comparesFilesAndFoldersAsTheCompareViewDoes() throws Exception {
+        Path v1 = Files.createDirectories(logs.resolve("v1"));
+        Path v2 = Files.createDirectories(logs.resolve("v2"));
+        Files.writeString(v1.resolve("prices.csv"), "sku,price,updated\nA-1,10,2026-12-01\nA-2,20,2026-12-01\n");
+        Files.writeString(v2.resolve("prices.csv"), "sku,price,updated\nA-2,21,2026-12-14\nA-1,10,2026-12-14\n");
+        Files.writeString(v1.resolve("app.conf"), "port=8080\nmode=fast\n");
+        Files.writeString(v2.resolve("app.conf"), "port=8081\nmode=fast\n");
+        Files.writeString(v2.resolve("new.txt"), "only here\n");
+        try (LogsiftTools t = builder().build()) {
+            for (String name : List.of("compare_files", "compare_folders")) {
+                assertTrue(t.tools().stream().anyMatch(x -> x.name().equals(name)), name + " is offered");
+            }
+            LogsiftTools.ToolInfo files = t.tools().stream().filter(x -> x.name().equals("compare_files")).findFirst()
+                    .orElseThrow();
+            assertTrue(files.inputSchemaJson().contains("\"leave_out\"")
+                    && files.inputSchemaJson().contains("\"ignore_row_order\""), files.inputSchemaJson());
+
+            LogsiftTools.Result table = t.call("compare_files", Map.of("left", v1.resolve("prices.csv").toString(),
+                    "right", v2.resolve("prices.csv").toString(), "keys", "sku", "leave_out", "updated"));
+            assertFalse(table.error(), table.text());
+            assertTrue(table.text().contains("Changed: 1   Same: 1") && table.text().contains("price: 20 → 21"),
+                    table.text());
+            LogsiftTools.Result text = t.call("compare_files", Map.of("left", v1.resolve("app.conf").toString(),
+                    "right", v2.resolve("app.conf").toString()));
+            assertFalse(text.error(), text.text());
+            assertTrue(text.text().contains("port=8081"), text.text());
+            LogsiftTools.Result folders = t.call("compare_folders", Map.of("left", v1.toString(), "right",
+                    v2.toString()));
+            assertFalse(folders.error(), folders.text());
+            assertTrue(folders.text().contains("new.txt") && folders.text().contains("app.conf"), folders.text());
+        }
+        // saving the differences to a file is a change: offered when changes are allowed
+        try (LogsiftTools t = builder().allowChanges(true).build()) {
+            LogsiftTools.ToolInfo export = t.tools().stream().filter(x -> x.name().equals("export_diff")).findFirst()
+                    .orElseThrow();
+            assertTrue(export.inputSchemaJson().contains("\"leave_out\""), export.inputSchemaJson());
+        }
+    }
+
+    @Test
     void readsOnlyInsideItsFolders() throws Exception {
         Path outside = Files.writeString(dir.resolve("secret.log"), "2026-11-26 10:00:00 INFO no\n");
         try (LogsiftTools t = builder().build()) {

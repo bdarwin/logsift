@@ -26,6 +26,11 @@ class EmbeddingGuideTest {
         compiles(Path.of("docs/guide/embedding-assistant.md"), "AssistantQuickStart", tmp);
     }
 
+    @Test
+    void theComparisonsQuickStartCompiles(@TempDir Path tmp) throws Exception {
+        compiles(Path.of("docs/guide/embedding-compare.md"), "CompareQuickStart", tmp);
+    }
+
     /** The first Java block after "## Quick start" is the program {@code name}, and compiles. */
     private static void compiles(Path page, String name, Path tmp) throws Exception {
         String guide = Files.readString(page).replace("\r\n", "\n"); // Windows checkouts have CRLF

@@ -6,7 +6,7 @@ description: Putting Logsift's log viewer in a Java Swing program of your own, w
 
 # Logsift in your own program
 
-This page is for teams who want Logsift inside their own program: its tools for an assistant or model, its log viewer in a Java Swing window, and its assistant beside it. Start with [Quick start](#quick-start); the rest of the page is the reference.
+This page is for teams who want Logsift inside their own program: its tools for an assistant or model, its log viewer in a Java Swing window, its assistant beside it, and its comparison of files and folders. Start with [Quick start](#quick-start); the rest of the page is the reference.
 
 ## What you can use
 
@@ -16,8 +16,9 @@ This page is for teams who want Logsift inside their own program: its tools for 
 | | A Java program | `LogsiftTools`, in the same process: see [Logsift's tools on the same logs](#logsifts-tools-on-the-same-logs) and [Coding agents](agents.md#embedding-logsift-in-your-own-program) |
 | **The log viewer**: one log with its find bar, filters, timeline, bookmarks, Find results, insights, exceptions, metrics and query, as in a tab of Logsift | A Java Swing program | `LogViewer`: this page |
 | **The assistant**: the chat where GitHub Copilot or Claude Code answers with Logsift's tools, citing lines in your viewers, with its chats, costs and audit | A Java Swing program | `AssistantView`: [The assistant in your program](embedding-assistant.md) |
+| **Compare**: two texts side by side, two CSV or TSV tables with rows matched by key columns, or two folders file by file, as in a Compare tab of Logsift | A Java Swing program | `CompareView`: [Compare in your program](embedding-compare.md) |
 
-Logsift's own window uses the same log viewer for its log tabs and the same assistant, so they behave the same as in Logsift. Logsift's other views (threads, GC, heap, compare) will follow the same pattern.
+Logsift's own window uses the same log viewer for its log tabs, the same assistant and the same comparison, so they behave the same as in Logsift. Logsift's other views (threads, GC, heap) will follow the same pattern.
 
 ![Logsift's log viewer in a plain window of another program, in Logsift's look](../screenshots/embedded-viewer.png)
 
@@ -141,6 +142,7 @@ java --enable-native-access=ALL-UNNAMED -cp "out:libs/logsift/*" QuickStart /var
 | `logsift.ui.LogViewerHost` | What it may ask of your program |
 | `logsift.embed.LogsiftTools` | The tools, for your model |
 | `logsift.ui.AssistantView`, `AssistantViewActions`, `AssistantViewHost` | The assistant, its commands, what it may ask of your program: see [The assistant in your program](embedding-assistant.md) |
+| `logsift.ui.CompareView`, `CompareViewActions`, `CompareViewHost` | The comparison of texts, tables and folders, its commands, what it may ask of your program: see [Compare in your program](embedding-compare.md) |
 
 Upgrade by replacing the whole `lib` folder with the one from the new zip; don't mix jars of two versions. The [changelog](https://github.com/bdarwin/logsift/blob/main/CHANGELOG.md) says what changed.
 

@@ -1333,26 +1333,9 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         return tabs.getSelectedComponent() instanceof MergeTab m ? m : null;
     }
 
-    /** How a file to compare is read: a .gz unpacked first; folders and zips refused. */
+    /** How a file to compare is read: a .gz or a file in a zip unpacked first (kept for the window's tabs too). */
     private CsvCompareTab.Side compareSide(Path p) throws IOException {
-        Path abs = p.toAbsolutePath().normalize();
-        if (Files.isDirectory(abs)) {
-            throw new IOException(abs.getFileName() + " is a folder: choose a file in it");
-        }
-        if (logsift.core.Archives.isZip(abs)) {
-            throw new IOException(abs.getFileName() + " is a zip: open it and choose a file in it");
-        }
-        logsift.core.Archives.Located in = logsift.core.Archives.locate(abs);
-        if (in != null) {
-            Path copy = unpack(in.zip(), in.entry(), -1, f -> { }, () -> false);
-            return new CsvCompareTab.Side(copy, abs,
-                    logsift.core.Archives.gunzippedName(logsift.core.Archives.baseName(in.entry())));
-        }
-        if (logsift.core.Archives.isGzip(abs)) {
-            Path copy = unpack(abs, null, -1, f -> { }, () -> false);
-            return new CsvCompareTab.Side(copy, abs, logsift.core.Archives.gunzippedName(abs.getFileName().toString()));
-        }
-        return CsvCompareTab.Side.of(abs);
+        return FileCompareTab.sideOf(p, (zip, entry) -> unpack(zip, entry, -1, f -> { }, () -> false));
     }
 
     private void compareNote(String text) {
@@ -1440,13 +1423,8 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
 
     /** F7 / Shift+F7 in a comparison. */
     private void nextDifference(boolean forward) {
-        CsvCompareTab t = currentCsvCompareTab();
-        if (t != null) {
-            t.nextChange(forward);
-        }
-        TextCompareTab x = currentTextCompareTab();
-        if (x != null) {
-            x.nextChange(forward);
+        if (tabs.getSelectedComponent() instanceof FileCompareTab c) {
+            c.nextDifference(forward); // a text or table comparison, as in another program
         }
         MergeTab m = currentMergeTab();
         if (m != null) {
@@ -3093,17 +3071,10 @@ public final class MainFrame extends JFrame implements LogTab.Host, FolderSearch
         if (done != null && Files.exists(done)) {
             return done;
         }
-        String name = logsift.core.Archives.gunzippedName(entry != null
-                ? logsift.core.Archives.baseName(entry) : archive.getFileName().toString());
-        Path dir = Files.createTempDirectory("logsift-unpack-");
-        dir.toFile().deleteOnExit();
-        Path out = dir.resolve(name.isBlank() ? "entry.log" : name);
-        if (!logsift.core.Archives.extract(archive, entry, size, out, progress, cancelled)) {
-            Files.deleteIfExists(dir);
-            return null;
+        Path out = logsift.core.Archives.unpackToTemp(archive, entry, size, progress, cancelled);
+        if (out != null) {
+            unpacked.put(key, out);
         }
-        out.toFile().deleteOnExit();
-        unpacked.put(key, out);
         return out;
     }
 

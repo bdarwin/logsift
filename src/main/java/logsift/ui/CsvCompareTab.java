@@ -119,6 +119,19 @@ final class CsvCompareTab extends JPanel {
 
         /** Compare as Text: the same files line by line. */
         default void asText() {}
+
+        /** Whether {@link #openLine} does something (else Open … at Line isn't offered). */
+        default boolean opensLines() {
+            return true;
+        }
+
+        /** A comparison finished (or failed): its summary is new. */
+        default void done() {}
+
+        /** Where the comparison keeps its view choices (side by side, what it shows). */
+        default LogsiftContext context() {
+            return LogsiftContext.standard();
+        }
     }
 
     private static final String[] SHOW = {"All differences", "Changed", "Added", "Removed", "Key repeats",
@@ -161,10 +174,10 @@ final class CsvCompareTab extends JPanel {
     private final JPanel viewCards = new JPanel(views);
     private final SideModel[] sideModels = {new SideModel(0), new SideModel(1)};
     private final JTable[] sideTables = {new JTable(sideModels[0]), new JTable(sideModels[1])};
-    private boolean sideBySide = AppState.prefs().getBoolean("compareSideBySide", false);
+    private boolean sideBySide;
     // what Show is set to in each view: side by side shows every row unless people choose otherwise
     private int unifiedShow;
-    private int sideShow = Math.max(0, Math.min(SHOW.length - 1, AppState.prefs().getInt("compareSideShow", SHOW.length - 1)));
+    private int sideShow;
     private final JLabel suggestion = new JLabel(" ");
     // options
     private final JCheckBox trim = new JCheckBox("Trim spaces", true);
@@ -217,6 +230,9 @@ final class CsvCompareTab extends JPanel {
     CsvCompareTab(Side left, Side right, CsvFile leftFile, CsvFile rightFile, Host host) {
         super(new BorderLayout());
         this.host = host;
+        java.util.prefs.Preferences prefs = host.context().prefs();
+        sideBySide = prefs.getBoolean("compareSideBySide", false);
+        sideShow = Math.max(0, Math.min(SHOW.length - 1, prefs.getInt("compareSideShow", SHOW.length - 1)));
         sides[0] = left;
         sides[1] = right;
         files[0] = leftFile;
@@ -414,7 +430,7 @@ final class CsvCompareTab extends JPanel {
             if (sideBySide) {
                 sideShow = show.getSelectedIndex();
                 try {
-                    AppState.prefs().putInt("compareSideShow", sideShow);
+                    host.context().prefs().putInt("compareSideShow", sideShow);
                 } catch (RuntimeException ex) {
                     // remembered next time if it can be
                 }
@@ -1012,7 +1028,7 @@ final class CsvCompareTab extends JPanel {
         }
         fileRow.revalidate();
         try {
-            AppState.prefs().putBoolean("compareSideBySide", on);
+            host.context().prefs().putBoolean("compareSideBySide", on);
         } catch (RuntimeException e) {
             // remembered next time if it can be
         }
@@ -1734,6 +1750,14 @@ final class CsvCompareTab extends JPanel {
         } else {
             b.putClientProperty("FlatLaf.style", null);
         }
+        if (!(javax.swing.UIManager.getLookAndFeel() instanceof com.formdev.flatlaf.FlatLaf)) {
+            // another program's look (Metal…) has no FlatLaf styles: the colours themselves
+            b.setBackground(on ? Theme.uiColor("Component.accentColor", new Color(0x2563EB)) : null);
+            b.setForeground(on ? Color.WHITE : null);
+        } else if (!(b.getBackground() instanceof javax.swing.plaf.UIResource)) {
+            b.setBackground(null); // set under another look before: FlatLaf's own again
+            b.setForeground(null);
+        }
         b.putClientProperty("logsift.highlighted", on);
         b.repaint();
     }
@@ -1837,9 +1861,11 @@ final class CsvCompareTab extends JPanel {
                     if (!err.equals("Cancelled")) {
                         status.setForeground(Theme.errorMark());
                     }
+                    host.done();
                     return;
                 }
                 setResult(got);
+                host.done();
             });
         }, "logsift-diff");
         t.setDaemon(true);
@@ -2095,9 +2121,10 @@ final class CsvCompareTab extends JPanel {
     }
 
     /** F7 / Shift+F7: selects the next (or previous) row that differs. */
-    void nextChange(boolean forward) {
+    /** Selects the next (or previous) difference; false when there is none that way. */
+    boolean nextChange(boolean forward) {
         if (result == null) {
-            return;
+            return false;
         }
         ChangeNavigator nav = navigator();
         int at = table.getSelectedRow();
@@ -2107,6 +2134,7 @@ final class CsvCompareTab extends JPanel {
             scrollTo(to);
         }
         updatePosition();
+        return to >= 0;
     }
 
     private void updatePosition() {
@@ -2128,7 +2156,7 @@ final class CsvCompareTab extends JPanel {
     /** Opens the row's line: {@code side} 0 the left file, 1 the right, -1 the side it is on (the right if both). */
     private void openRow(int viewRow, int side) {
         TableDiffResult r = result;
-        if (r == null || viewRow < 0 || viewRow >= shown.length) {
+        if (r == null || viewRow < 0 || viewRow >= shown.length || !host.opensLines()) {
             return;
         }
         int item = shown[viewRow];
@@ -2157,13 +2185,15 @@ final class CsvCompareTab extends JPanel {
         int view = table == this.table ? -1 : table == sideTables[0] ? 0 : 1;
         JMenuItem copy = new JMenuItem("Copy", Icons.of("copy"));
         copy.setAccelerator(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_C,
-                java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+                UiKit.menuMask()));
         copy.addActionListener(a -> copySelection(table, view, false));
         m.add(copy);
         JMenuItem copyTitles = new JMenuItem("Copy with Column Titles");
         copyTitles.addActionListener(a -> copySelection(table, view, true));
         m.add(copyTitles);
-        m.addSeparator();
+        if (host.opensLines()) {
+            m.addSeparator();
+        }
         for (int s = 0; s < 2; s++) {
             long line = s == 0 ? r.leftLine(item) : r.rightLine(item);
             JMenuItem it = new JMenuItem(line < 0 ? "Not in " + sides[s].name()
@@ -2172,7 +2202,9 @@ final class CsvCompareTab extends JPanel {
             it.setEnabled(line >= 0);
             int side = s;
             it.addActionListener(a -> openRow(row, side));
-            m.add(it);
+            if (host.opensLines()) {
+                m.add(it);
+            }
         }
         int pair = col < 0 ? -1 : table == this.table ? (col >= 2 ? model.pair(col) : -1) : sideModels[view].pair(col);
         if (pair >= 0) {

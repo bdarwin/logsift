@@ -71,6 +71,14 @@ final class FolderCompareTab extends JPanel {
         default boolean compareChosen() {
             return false;
         }
+
+        /** Whether {@link #openFile} does something (else Open the Left / Right File isn't offered). */
+        default boolean opensFiles() {
+            return true;
+        }
+
+        /** The comparison finished (or failed): its summary is new. */
+        default void done() {}
     }
 
     private static final String[] SHOW = {"Differences", "Everything", "Same", "Different", "Only left", "Only right"};
@@ -351,6 +359,7 @@ final class FolderCompareTab extends JPanel {
                 bar.setVisible(false);
                 if (failed != null || done == null) {
                     summary.setText(failed != null ? "Couldn't compare: " + failed : " ");
+                    host.done();
                     return;
                 }
                 result = done;
@@ -364,6 +373,7 @@ final class FolderCompareTab extends JPanel {
                 }
                 rebuild();
                 show.repaint();
+                host.done();
             });
         }, "logsift-folder-compare");
         t.setDaemon(true);
@@ -372,6 +382,14 @@ final class FolderCompareTab extends JPanel {
 
     boolean isRunning() {
         return running != null;
+    }
+
+    /** Stops the comparison under way (the tab or view is closed, or shows another). */
+    void close() {
+        if (running != null) {
+            running.set(true);
+            running = null;
+        }
     }
 
     FolderDiff.Result result() {
@@ -503,7 +521,7 @@ final class FolderCompareTab extends JPanel {
             toggle(n);
         } else if (n.left() != null && n.right() != null) {
             host.compareFiles(pathOf(n, 0), pathOf(n, 1));
-        } else {
+        } else if (host.opensFiles()) {
             host.openFile(pathOf(n, n.left() != null ? 0 : 1));
         }
     }
@@ -531,7 +549,9 @@ final class FolderCompareTab extends JPanel {
                         Icons.of("file-text"));
                 o.setEnabled(has);
                 o.addActionListener(a -> host.openFile(pathOf(n, side)));
-                m.add(o);
+                if (host.opensFiles()) {
+                    m.add(o);
+                }
             }
             m.addSeparator();
         }

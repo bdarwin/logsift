@@ -92,6 +92,13 @@ public final class CompareTools {
 
     // ---------------------------------------------------------------- two files
 
+    /** Tables: columns not compared (as the window's Not compared). */
+    static final String LEAVE_OUT = "Tables: column(s) not compared, comma-separated, like updated_at (default: none).";
+
+    /** Tables without a key: equal rows matched wherever they are (as the window's Ignore row order). */
+    static final String ROW_ORDER = "Tables without a key: match equal rows wherever they are, not in file order "
+            + "(default false).";
+
     static final Tool COMPARE_FILES = new Def("compare_files", "Compare two files",
             "Compares two files. CSV/TSV files are compared as tables: rows matched by a key wherever they are "
                     + "(the key given, else the one Logsift suggests, else row order), with rows added, removed and "
@@ -106,6 +113,8 @@ public final class CompareTools {
                     .string("where", "Tables: compare only the rows (of both files) that pass, conditions joined with"
                             + " ' and ': region = EU, status != done, note contains late, amount > 100, note is empty"
                             + " (default: every row).", false)
+                    .string("leave_out", LEAVE_OUT, false)
+                    .bool("ignore_row_order", ROW_ORDER)
                     .bool("as_text", "Compare CSV files line by line instead of as tables (default false).")
                     .bool("ignore_spaces", "Text: spaces don't count (default false).")
                     .bool("mask_times", "Text: dates and times count as equal (default false).")
@@ -200,7 +209,25 @@ public final class CompareTools {
                 why[0] = "no column (or few together) is a key in both files: " + s.reason();
             }
         }
-        DiffOptions o = DiffOptions.DEFAULT.withIgnoreCase(a.bool("ignore_case", false));
+        java.util.Set<Integer> leftOut = new java.util.HashSet<>();
+        if (a.has("leave_out")) {
+            for (String k : a.string("leave_out").split(",")) {
+                if (k.isBlank()) {
+                    continue;
+                }
+                int pair = map.pairNamed(k.strip());
+                if (pair < 0) {
+                    throw new Tool.Failure("No column " + k.strip() + " in both files to leave out. The columns: "
+                            + String.join(", ", columnNames(map)) + ".");
+                }
+                if (keys.contains(pair)) {
+                    throw new Tool.Failure(k.strip() + " is a key: a key column is always compared.");
+                }
+                leftOut.add(pair);
+            }
+        }
+        DiffOptions o = DiffOptions.DEFAULT.withIgnoreCase(a.bool("ignore_case", false))
+                .withIgnoreRowOrder(a.bool("ignore_row_order", false));
         if (a.has("tolerance")) {
             String t = a.string("tolerance").strip();
             boolean pct = t.endsWith("%");
@@ -224,7 +251,15 @@ public final class CompareTools {
                 }
             }
         }
-        return TableDiff.compare(l, r, new TableDiff.Spec(map, keys, java.util.Set.of(), o, where), null, INTERRUPTED);
+        return TableDiff.compare(l, r, new TableDiff.Spec(map, keys, leftOut, o, where), null, INTERRUPTED);
+    }
+
+    private static List<String> columnNames(ColumnMap map) {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < map.pairs().size(); i++) {
+            names.add(map.name(i));
+        }
+        return names;
     }
 
     private static void list(StringBuilder b, TableDiffResult res, DiffStatus status, String title, int limit)

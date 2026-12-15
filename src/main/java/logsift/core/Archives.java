@@ -243,6 +243,26 @@ public final class Archives {
         return true;
     }
 
+    /**
+     * Unpacks an entry of a zip (or, with {@code entry} null, a .gz file) to a new temporary
+     * folder, deleted when Java exits; the copy is named as the entry (without {@code .gz}).
+     *
+     * @return the copy, or null if cancelled
+     */
+    public static Path unpackToTemp(Path archive, String entry, long size, DoubleConsumer progress,
+                                    BooleanSupplier cancelled) throws IOException {
+        String name = gunzippedName(entry != null ? baseName(entry) : archive.getFileName().toString());
+        Path dir = Files.createTempDirectory("logsift-unpack-");
+        dir.toFile().deleteOnExit();
+        Path out = dir.resolve(name.isBlank() ? "entry.log" : name);
+        if (!extract(archive, entry, size, out, progress, cancelled)) {
+            Files.deleteIfExists(dir);
+            return null;
+        }
+        out.toFile().deleteOnExit();
+        return out;
+    }
+
     /** A stream whose close leaves the stream below open (for the entries of a zip stream). */
     static InputStream notClosing(InputStream in) {
         return new FilterInputStream(in) {

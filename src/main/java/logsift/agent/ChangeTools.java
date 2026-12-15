@@ -258,6 +258,8 @@ public final class ChangeTools {
                     .string("tolerance", "Tables: numbers this close are equal, like 0.01 or 1% (default: exact).", false)
                     .string("where", "Tables: only rows that pass, conditions joined with ' and ': region = EU, "
                             + "amount > 100 (default: every row).", false)
+                    .string("leave_out", CompareTools.LEAVE_OUT, false)
+                    .bool("ignore_row_order", CompareTools.ROW_ORDER)
                     .bool("as_text", "Compare CSV files line by line instead of as tables (default false).")
                     .bool("ignore_spaces", "Text: spaces don't count (default false).")
                     .bool("mask_times", "Text: dates and times count as equal (default false).")

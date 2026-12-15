@@ -169,3 +169,5 @@ Choose a **folder** (or a **zip**) on each side and click **Compare**: one table
 - A zip is compared like a folder, the zips inside it too (as folders named like the zip). Hidden files and tool folders (*.git*, *.idea*, *node_modules*…) are left out; at most 200,000 files a side.
 - Nothing is copied, moved or deleted: the comparison only reads.
 
+A Java Swing program can show this comparison too, of texts, tables or folders, in a window of its own: see [Compare in your program](embedding-compare.md).
+

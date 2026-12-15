@@ -85,6 +85,41 @@ class CompareToolsTest {
     }
 
     @Test
+    void tablesWithColumnsLeftOutAndRowsInAnyOrder() throws Exception {
+        Path a = files.resolve("prices-old.csv");
+        Path b = files.resolve("prices-new.csv");
+        Files.writeString(a, "sku,price,updated\nA-1,10,2026-12-01\nA-2,20,2026-12-01\n");
+        Files.writeString(b, "sku,price,updated\nA-1,10,2026-12-14\nA-2,21,2026-12-14\n");
+        String all = run(CompareTools.COMPARE_FILES, "left", a.toString(), "right", b.toString(), "keys", "sku");
+        assertTrue(all.contains("Changed: 2"), all);
+        // the window's Not compared: a column left out
+        String out = run(CompareTools.COMPARE_FILES, "left", a.toString(), "right", b.toString(), "keys", "sku",
+                "leave_out", "updated");
+        assertTrue(out.contains("Changed: 1   Same: 1"), out);
+        assertTrue(out.contains("price: 20 → 21"), out);
+        assertFalse(out.contains("2026-12-14"), "updated isn't compared: " + out);
+        Tool.Failure f = assertThrows(Tool.Failure.class, () -> run(CompareTools.COMPARE_FILES, "left", a.toString(),
+                "right", b.toString(), "leave_out", "colour"));
+        assertTrue(f.getMessage().startsWith("No column colour in both files to leave out. The columns: sku, price"),
+                f.getMessage());
+        Tool.Failure key = assertThrows(Tool.Failure.class, () -> run(CompareTools.COMPARE_FILES, "left",
+                a.toString(), "right", b.toString(), "keys", "sku", "leave_out", "sku"));
+        assertTrue(key.getMessage().contains("is a key"), key.getMessage());
+
+        // the window's Ignore row order: without a key, equal rows match wherever they are
+        Path c = files.resolve("list-old.csv");
+        Path d = files.resolve("list-new.csv");
+        // (a row repeats, so no column or columns together are a key)
+        Files.writeString(c, "name,colour\nTea,green\nTea,green\nCake,brown\n");
+        Files.writeString(d, "name,colour\nCake,brown\nTea,green\nTea,green\n");
+        String inOrder = run(CompareTools.COMPARE_FILES, "left", c.toString(), "right", d.toString());
+        String anyOrder = run(CompareTools.COMPARE_FILES, "left", c.toString(), "right", d.toString(),
+                "ignore_row_order", true);
+        assertFalse(inOrder.endsWith("The tables are the same, row for row."), "in file order they differ: " + inOrder);
+        assertTrue(anyOrder.endsWith("The tables are the same, row for row."), anyOrder);
+    }
+
+    @Test
     void textsLineByLineWithTimesMasked() throws Exception {
         Path a = files.resolve("run1.log");
         Path b = files.resolve("run2.log");

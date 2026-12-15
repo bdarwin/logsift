@@ -26,6 +26,9 @@ import logsift.embed.LogsiftTools;
 import logsift.ui.AssistantView;
 import logsift.ui.AssistantViewActions;
 import logsift.ui.AssistantViewHost;
+import logsift.ui.CompareView;
+import logsift.ui.CompareViewActions;
+import logsift.ui.CompareViewHost;
 import logsift.ui.LogViewer;
 import logsift.ui.LogViewerActions;
 import logsift.ui.LogViewerHost;
@@ -35,7 +38,8 @@ import logsift.ui.LogsiftContext;
  * A program of its own that shows logs with Logsift's viewer: a plain window in Swing's own look
  * (Metal), its own folder for what the viewers remember, the viewer's actions in its menus and
  * toolbar, Logsift's tools seeing the same logs, and Logsift's assistant beside them (asking the
- * person's own GitHub Copilot or Claude Code only when they ask a question).
+ * person's own GitHub Copilot or Claude Code only when they ask a question). Compare opens
+ * Logsift's comparison of two files or folders in a tab (two sample tables to start with).
  *
  * <pre>
  *   ./gradlew embedDemo                                 (a sample log)
@@ -46,6 +50,8 @@ public final class EmbedDemo {
     private EmbedDemo() {}
 
     private static final List<LogViewer> viewers = new ArrayList<>();
+    private static final List<CompareView> comparisons = new ArrayList<>();
+    private static Path samples;
     private static JTabbedPane tabs;
     private static LogsiftContext context;
     private static LogsiftTools tools;
@@ -56,6 +62,7 @@ public final class EmbedDemo {
     public static void main(String[] args) throws Exception {
         Path home = Path.of(args.length > 1 ? args[1] : "build/embed-demo/home").toAbsolutePath();
         Path log = args.length > 0 ? Path.of(args[0]) : sample(home.resolveSibling("sample.log"));
+        samples = sampleTables(home.resolveSibling("tables"));
         context = LogsiftContext.of(home);                      // the program's own folder
         tools = LogsiftTools.builder().home(home).root(log.toAbsolutePath().getParent()).client("embed demo").build();
         SwingUtilities.invokeLater(() -> {
@@ -83,6 +90,7 @@ public final class EmbedDemo {
                 public void windowClosed(java.awt.event.WindowEvent e) {
                     assistant.close();
                     new ArrayList<>(viewers).forEach(LogViewer::close);
+                    new ArrayList<>(comparisons).forEach(CompareView::close);
                     tools.close();
                 }
             });
@@ -97,6 +105,14 @@ public final class EmbedDemo {
                     }
                     bar[0] = toolbar(shown.actions());
                     f.add(bar[0], BorderLayout.NORTH);
+                    f.revalidate();
+                } else if (tabs.getSelectedComponent() instanceof CompareView c) {
+                    f.setJMenuBar(compareMenus(c.actions(), assistant.actions()));
+                    if (bar[0] != null) {
+                        f.remove(bar[0]);
+                        bar[0] = null;
+                    }
+                    status.setText(c.statusText());
                     f.revalidate();
                 }
             });
@@ -224,6 +240,56 @@ public final class EmbedDemo {
         });
     }
 
+    /** What a comparison may ask of this program: a file at a line, a file, two files in a tab of their own. */
+    private static final CompareViewHost COMPARE_HOST = new CompareViewHost() {
+        @Override
+        public void openLine(Path file, long line) {
+            LogViewer v = openTab(file);
+            if (v != null) {
+                v.goToLine(line);
+            }
+        }
+
+        @Override
+        public void openFile(Path file) {
+            openTab(file);
+        }
+
+        @Override
+        public void compareFiles(Path left, Path right) {
+            openCompare(left, right);
+        }
+    };
+
+    /** A comparison in a tab: two files or folders, or (both null) the file browsers to choose them. */
+    private static void openCompare(Path left, Path right) {
+        CompareView.Builder b = CompareView.builder(context).host(COMPARE_HOST).near(samples);
+        if (left != null) {
+            b.compare(left, right);
+        }
+        CompareView c = b.build();
+        comparisons.add(c);
+        c.addListener(new CompareView.Listener() {
+            @Override
+            public void statusChanged(CompareView view) {
+                int i = tabs.indexOfComponent(view);
+                if (i >= 0) {
+                    tabs.setTitleAt(i, view.title());
+                }
+                if (tabs.getSelectedComponent() == view) {
+                    status.setText(view.statusText());
+                }
+            }
+
+            @Override
+            public void closed(CompareView view) {
+                comparisons.remove(view);
+            }
+        });
+        tabs.addTab(c.title(), c);
+        tabs.setSelectedComponent(c);
+    }
+
     /** The assistant back in view, if it was folded away. */
     private static void showAssistant() {
         if (withAssistant.getWidth() - withAssistant.getDividerLocation() < 200) {
@@ -272,7 +338,54 @@ public final class EmbedDemo {
         chat.add(ai.settings());
         chat.add(ai.audit());
         bar.add(chat);
+        bar.add(compareMenu(null));
         return bar;
+    }
+
+    /** The menus while a comparison is shown: its own actions, with their keys. */
+    private static JMenuBar compareMenus(CompareViewActions c, AssistantViewActions ai) {
+        JMenuBar bar = new JMenuBar();
+        JMenu edit = new JMenu("Edit");
+        edit.add(c.find());
+        edit.add(c.findNext());
+        edit.add(c.findPrevious());
+        bar.add(edit);
+        JMenu go = new JMenu("Go");
+        go.add(c.nextDifference());
+        go.add(c.previousDifference());
+        bar.add(go);
+        JMenu chat = new JMenu("Assistant");
+        chat.add(ai.newChat());
+        chat.add(ai.chats());
+        bar.add(chat);
+        bar.add(compareMenu(c));
+        return bar;
+    }
+
+    private static JMenu compareMenu(CompareViewActions shown) {
+        JMenu m = new JMenu("Compare");
+        javax.swing.JMenuItem tables = new javax.swing.JMenuItem("Compare the Sample Tables");
+        tables.addActionListener(e -> openCompare(samples.resolve("prices-old.csv"), samples.resolve("prices-new.csv")));
+        m.add(tables);
+        javax.swing.JMenuItem folders = new javax.swing.JMenuItem("Compare the Sample Folders");
+        folders.addActionListener(e -> openCompare(samples.resolve("release-1"), samples.resolve("release-2")));
+        m.add(folders);
+        javax.swing.JMenuItem choose = new javax.swing.JMenuItem("Compare Files…");
+        choose.addActionListener(e -> openCompare(null, null));
+        m.add(choose);
+        if (shown != null) {
+            m.addSeparator();
+            m.add(new JCheckBoxMenuItem(shown.chooseFiles()));
+            javax.swing.JMenuItem close = new javax.swing.JMenuItem("Close This Comparison");
+            close.addActionListener(e -> {
+                if (tabs.getSelectedComponent() instanceof CompareView c) {
+                    tabs.remove(c);
+                    c.close();
+                }
+            });
+            m.add(close);
+        }
+        return m;
     }
 
     private static JToolBar toolbar(LogViewerActions a) {
@@ -289,6 +402,40 @@ public final class EmbedDemo {
         });
         t.add(ask);
         return t;
+    }
+
+    /** Two versions of a table (rows in another order, a price changed, a row added) and of a folder. */
+    public static Path sampleTables(Path dir) throws java.io.IOException {
+        Files.createDirectories(dir);
+        StringBuilder a = new StringBuilder("sku,name,price,stock\n");
+        StringBuilder b = new StringBuilder("sku,name,price,stock\n");
+        String[] names = {"Tea", "Coffee", "Cake", "Milk", "Sugar", "Bread", "Jam", "Honey", "Rice", "Oats"};
+        for (int i = 0; i < 200; i++) {
+            String row = "A-" + (100 + i) + "," + names[i % names.length] + " " + (i / names.length + 1) + ","
+                    + (2 + i % 17) + "." + (i % 10) + "0," + (i * 7 % 50);
+            a.append(row).append('\n');
+        }
+        for (int i = 199; i >= 0; i--) {
+            if (i == 42) {
+                continue; // removed
+            }
+            String price = (2 + i % 17) + "." + (i % 10) + "0";
+            if (i % 31 == 0) {
+                price = (3 + i % 17) + ".49"; // changed
+            }
+            b.append("A-").append(100 + i).append(',').append(names[i % names.length]).append(' ')
+                    .append(i / names.length + 1).append(',').append(price).append(',').append(i * 7 % 50).append('\n');
+        }
+        b.append("A-900,Pepper 1,4.20,12\n"); // added
+        Files.writeString(dir.resolve("prices-old.csv"), a);
+        Files.writeString(dir.resolve("prices-new.csv"), b);
+        for (String v : List.of("release-1", "release-2")) {
+            Path r = Files.createDirectories(dir.resolve(v).resolve("conf"));
+            Files.writeString(r.resolve("app.properties"), "port=" + (v.endsWith("1") ? 8080 : 8081) + "\nmode=fast\n");
+            Files.writeString(r.getParent().resolve("README.txt"), "The orders service.\n");
+        }
+        Files.writeString(dir.resolve("release-2").resolve("CHANGES.txt"), "Port 8081.\n");
+        return dir;
     }
 
     /** A small log with errors, a stack trace and times, to try things on. */
