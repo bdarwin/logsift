@@ -144,4 +144,15 @@ class ThemeTest {
         assertEquals("Ignore ▾", Theme.glyphs("Ignore ▾"), "Classic: unchanged");
         assertEquals("a ∗ b", Theme.glyphs("a ∗ b", new java.awt.Font("JetBrains Mono", java.awt.Font.PLAIN, 12)));
     }
+
+    @Test
+    void monospacedFontsAreMeasuredOncePerRun() {
+        List<String> first = Theme.monospacedFamilies();
+        long t0 = System.nanoTime();
+        List<String> again = Theme.monospacedFamilies();
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        assertSame(first, again, "Settings reuses the list instead of measuring every font again");
+        assertTrue(ms < 50, "the second time takes no measuring: " + ms + " ms");
+        assertTrue(first.stream().noneMatch(f -> f.equals("Dialog")), "proportional fonts left out: " + first);
+    }
 }

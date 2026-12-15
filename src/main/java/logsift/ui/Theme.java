@@ -361,8 +361,28 @@ final class Theme {
         return families;
     }
 
-    /** Installed fonts whose letters all have the same width (for the Settings list). */
-    static java.util.List<String> monospacedFamilies() {
+    private static java.util.List<String> monospaced;
+
+    /** Finds {@link #monospacedFamilies()} in the background, so Settings opens at once. */
+    static void findMonospacedFamiliesInBackground() {
+        Thread t = new Thread(Theme::monospacedFamilies, "logsift-fonts");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    /**
+     * Installed fonts whose letters all have the same width (for the Settings list). Measuring
+     * every font takes seconds on a computer with many, so it's done once per run.
+     */
+    static synchronized java.util.List<String> monospacedFamilies() {
+        if (monospaced == null) {
+            monospaced = java.util.List.copyOf(measureMonospacedFamilies());
+        }
+        return monospaced;
+    }
+
+    private static java.util.List<String> measureMonospacedFamilies() {
         java.util.List<String> out = new java.util.ArrayList<>();
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB);
         java.awt.Graphics2D g = img.createGraphics();
