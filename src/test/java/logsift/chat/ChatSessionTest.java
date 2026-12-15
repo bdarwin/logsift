@@ -47,6 +47,9 @@ class ChatSessionTest {
         /** Its id, when it says it only with its first answer (as Claude Code does): set by the script. */
         boolean idLater;
         volatile String lateId;
+        /** Whether it takes pictures (else it says it can't, as the engines' default does). */
+        boolean seesPictures;
+        final List<List<ChatImage>> pictures = new CopyOnWriteArrayList<>();
 
         record Turn(String text, Setup setup, Listener l) {}
 
@@ -90,6 +93,16 @@ class ChatSessionTest {
                 public void send(String text) {
                     Thread t = new Thread(() -> script.accept(new Turn(text, setup, l)));
                     t.start();
+                }
+
+                @Override
+                public void send(String text, List<ChatImage> images) throws Exception {
+                    if (!seesPictures) {
+                        ChatEngine.Conversation.super.send(text, images);
+                        return;
+                    }
+                    pictures.add(images);
+                    send(text);
                 }
 
                 @Override
@@ -346,5 +359,65 @@ class ChatSessionTest {
         workspace.forget(doc);
         assertEquals(4, doc.lineCount()); // still open: it's the window's
         assertFalse(workspace.logs().containsKey(h));
+    }
+
+    @Test
+    void picturesGoWithTheQuestionAndAreKeptWithIt() throws Exception {
+        Scripted engine = new Scripted();
+        engine.seesPictures = true;
+        List<String> told = new CopyOnWriteArrayList<>();
+        engine.script = t -> {
+            told.add(t.text());
+            t.l().on(new ChatEvent.Text("m1", "It is green."));
+            t.l().on(new ChatEvent.Idle(false));
+        };
+        ChatImage green = ChatImage.of(ChatImageTest.screenshot(40, 20, java.awt.Color.GREEN), "Pasted image");
+        ChatInfo chat = store.create("c", "cheap", null);
+        try (ChatSession s = session(engine, chat)) {
+            s.ask("What colour is it?", "[Now] Friday.", Map.of("log:1", log.toString()), List.of(green));
+            assertTrue(idle.await(10, TimeUnit.SECONDS));
+        }
+        assertEquals(List.of(List.of(green)), engine.pictures, "sent with the question");
+        assertEquals(List.of("[Now] Friday.\n\nWhat colour is it?"), told, "the words as before");
+        ChatMessage q = store.last(chat.id(), 10).get(0);
+        assertEquals("What colour is it?", q.text());
+        assertEquals(List.of(green), store.images(q), "kept with the question");
+        assertEquals(log.toString(), ChatHandles.in(q, "log:1"));
+    }
+
+    @Test
+    void anAssistantThatCantTakePicturesSaysSoInsteadOfLeavingThemOut() throws Exception {
+        Scripted engine = new Scripted();
+        engine.script = t -> {
+            t.l().on(new ChatEvent.Text("m1", "Answered without them."));
+            t.l().on(new ChatEvent.Idle(false));
+        };
+        ChatImage green = ChatImage.of(ChatImageTest.screenshot(40, 20, java.awt.Color.GREEN), "Pasted image");
+        ChatInfo chat = store.create("c", "cheap", null);
+        try (ChatSession s = session(engine, chat)) {
+            org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class,
+                    () -> s.ask("What colour is it?", null, null, List.of(green)));
+            assertTrue(idle.await(10, TimeUnit.SECONDS));
+        }
+        List<ChatMessage> all = store.last(chat.id(), 10);
+        assertEquals(List.of(ChatMessage.Kind.USER, ChatMessage.Kind.ERROR), all.stream().map(ChatMessage::kind).toList());
+        assertTrue(all.get(1).text().contains("can't be sent pictures"), all.get(1).text());
+    }
+
+    @Test
+    void aQuestionOfWordsIsSentAsBefore() throws Exception {
+        Scripted engine = new Scripted(); // takes no pictures: words go as they did
+        engine.script = t -> {
+            t.l().on(new ChatEvent.Text("m1", "Fine."));
+            t.l().on(new ChatEvent.Idle(false));
+        };
+        ChatInfo chat = store.create("c", "cheap", null);
+        try (ChatSession s = session(engine, chat)) {
+            s.ask("Anything wrong?", null, null, List.of());
+            assertTrue(idle.await(10, TimeUnit.SECONDS));
+        }
+        assertEquals(List.of(ChatMessage.Kind.USER, ChatMessage.Kind.ASSISTANT),
+                store.last(chat.id(), 10).stream().map(ChatMessage::kind).toList());
+        assertEquals(null, store.last(chat.id(), 10).get(0).args(), "nothing kept for pictures");
     }
 }

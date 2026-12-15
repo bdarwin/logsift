@@ -54,6 +54,8 @@ import org.junit.jupiter.api.TestMethodOrder;
 /** An assistant that answers by a script: Logsift's real tools on the log, then words with line links. */
 final class ScriptedAssistant implements logsift.chat.ChatEngine {
     final List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The pictures each question went with (none: an empty list), in the order asked. */
+    final List<List<logsift.chat.ChatImage>> pictures = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** What each conversation was told before its first question. */
     final List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** What the tools answered (calls the script makes on "please open …"). */
@@ -156,8 +158,20 @@ final class ScriptedAssistant implements logsift.chat.ChatEngine {
             }
 
             @Override
-            public void send(String text) {
+            public void send(String text, List<logsift.chat.ChatImage> images) {
+                pictures.add(List.copyOf(images));
                 asked.add(text);
+                answer(text);
+            }
+
+            @Override
+            public void send(String text) {
+                pictures.add(List.of());
+                asked.add(text);
+                answer(text);
+            }
+
+            private void answer(String text) {
                 java.util.regex.Matcher heap = java.util.regex.Pattern.compile("please explain heap (\\S+)").matcher(text);
                 if (heap.find()) {
                     String path = heap.group(1);

@@ -211,6 +211,16 @@ public abstract sealed class AssistantView extends JPanel permits ChatPanel {
     /** Puts the focus in the question box. */
     public abstract void focusInput();
 
+    /**
+     * Adds a picture to the next question, as if the person pasted it: shown above the box with ×
+     * to take it out, made smaller when big, and sent with the question to a model that sees
+     * pictures. Nothing is sent until the person asks. Safe from any thread.
+     *
+     * @param image the picture (a screenshot of your program, say)
+     * @param name  its name for people, or null
+     */
+    public abstract void addImage(java.awt.Image image, String name);
+
     /** A new chat (the one shown is kept with the others). Not while it answers. */
     public abstract void newChat();
 

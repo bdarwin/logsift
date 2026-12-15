@@ -128,6 +128,16 @@ public final class ChatSession implements AutoCloseable {
      * its answer's links open those files later on.
      */
     public void ask(String question, String context, java.util.Map<String, String> logs) throws Exception {
+        ask(question, context, logs, List.of());
+    }
+
+    /**
+     * Asks with pictures the person added: kept with the question (in the chat's folder of
+     * pictures) and sent to the model with it.
+     */
+    public void ask(String question, String context, java.util.Map<String, String> logs, List<ChatImage> images)
+            throws Exception {
+        List<ChatImage> pictures = images == null ? List.of() : List.copyOf(images);
         ChatEngine.Conversation c;
         synchronized (this) {
             if (busy) {
@@ -140,7 +150,13 @@ public final class ChatSession implements AutoCloseable {
             turnStarted = System.currentTimeMillis();
         }
         view.busy(true);
-        ChatMessage q = store.append(ChatMessage.user(chat.id(), question, ChatHandles.record(logs)));
+        List<ChatImage.Ref> kept;
+        try {
+            kept = store.keepImages(chat.id(), pictures);
+        } catch (java.io.IOException | RuntimeException e) {
+            kept = List.of(); // still sent: only showing them again later is lost
+        }
+        ChatMessage q = store.append(ChatMessage.user(chat.id(), question, ChatHandles.record(logs, kept)));
         synchronized (this) {
             this.question = q.seq();
         }
@@ -156,7 +172,12 @@ public final class ChatSession implements AutoCloseable {
             c = conversation();
             audit(q.seq(), context);
             audited = true;
-            c.send(context == null || context.isBlank() ? question : context + "\n\n" + question);
+            String text = context == null || context.isBlank() ? question : context + "\n\n" + question;
+            if (pictures.isEmpty()) {
+                c.send(text);
+            } else {
+                c.send(text, pictures);
+            }
         } catch (Exception e) {
             if (!audited) {
                 audit(q.seq(), context);

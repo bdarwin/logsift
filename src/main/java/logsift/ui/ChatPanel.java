@@ -181,6 +181,19 @@ final class ChatPanel extends AssistantView {
     private final JComboBox<ChatEngine.Model> model = new JComboBox<>();
     private final JComboBox<String> effort = new JComboBox<>();
     private final JPanel chips = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 2));
+    /** Pictures pasted or dropped, to go with the next question. */
+    private final List<logsift.chat.ChatImage> images = new ArrayList<>();
+    private final JPanel imageChips = new JPanel(new WrapLayout(FlowLayout.LEFT, 6, 4));
+    /** Why a picture wasn't added, or why the question can't go with its pictures. */
+    private final JLabel imageNote = new JLabel();
+    /** Pictures are read and made smaller here, not on the window's thread. */
+    private final java.util.concurrent.ExecutorService imageWork = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "logsift-chat-images");
+        t.setDaemon(true);
+        return t;
+    });
+    /** Pictures being read now (they count toward the most a question takes). */
+    private int imagesComing;
     private final JButton newer = new JButton("Newest ↓");
     /** While it answers: a turning ring, what it's doing and for how long. */
     private final ChatWorking working = new ChatWorking();
@@ -276,6 +289,11 @@ final class ChatPanel extends AssistantView {
             @Override
             public int judge(ChatMessage answer, int verdict, java.awt.Component from) {
                 return ChatPanel.this.judge(answer, verdict, from);
+            }
+
+            @Override
+            public List<logsift.chat.ChatImage> images(ChatMessage question) {
+                return store.images(question);
             }
         };
         transcript = new ChatTranscript(store, transcriptActions);
@@ -733,6 +751,19 @@ final class ChatPanel extends AssistantView {
         chips.setAlignmentX(LEFT_ALIGNMENT);
         above.add(gate);
         above.add(chips);
+        imageChips.setOpaque(false);
+        imageChips.setName("imageChips");
+        imageChips.setAlignmentX(LEFT_ALIGNMENT);
+        imageChips.setVisible(false);
+        above.add(imageChips);
+        imageNote.setName("imageNote");
+        imageNote.setAlignmentX(LEFT_ALIGNMENT);
+        imageNote.setForeground(Theme.errorMark());
+        imageNote.setIcon(Icons.of("circle-alert", Theme.errorMark(), 12));
+        imageNote.setFont(imageNote.getFont().deriveFont(imageNote.getFont().getSize2D() - 1f));
+        imageNote.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        imageNote.setVisible(false);
+        above.add(imageNote);
         c.add(above, BorderLayout.NORTH);
         mentions = new ChatMentions(input, this::nameable);
         bindMentionKey(KeyEvent.VK_DOWN, () -> mentions.move(1));
@@ -793,6 +824,9 @@ final class ChatPanel extends AssistantView {
             }
         });
         c.add(sp, BorderLayout.CENTER);
+        // pictures pasted (Ctrl/⌘+V) or dropped on the box go with the question; words paste as they did
+        input.setTransferHandler(new ChatImages.Handler(input.getTransferHandler(), this::imagesIn));
+        sp.setTransferHandler(new ChatImages.Handler(null, this::imagesIn));
 
         JPanel bottom = new JPanel(new BorderLayout(6, 0));
         bottom.setOpaque(false);
@@ -1567,6 +1601,16 @@ final class ChatPanel extends AssistantView {
         if (m == null) {
             return;
         }
+        if (imagesComing > 0) {
+            imageNote("Wait a moment: a picture is still being added.");
+            return;
+        }
+        String refused = refusedFor(m, images.size());
+        if (refused != null) {
+            imageNote(refused); // said, and the question and its pictures stay: nothing left out unseen
+            return;
+        }
+        List<logsift.chat.ChatImage> pictures = List.copyOf(images);
         String context = questionContext();
         if (chat == null) {
             List<OpenLog> logs = host.openLogs();
@@ -1601,6 +1645,9 @@ final class ChatPanel extends AssistantView {
         session.keepSent(service.audit().keepSent());
         showCard("chat");
         input.setText("");
+        images.clear();
+        refreshImages();
+        imageNote(null);
         dropLines = false;
         busy = true; // until the session says otherwise
         updateSend();
@@ -1617,7 +1664,7 @@ final class ChatPanel extends AssistantView {
         // starting Copilot's session and sending wait on it: not on the window's thread
         Thread t = new Thread(() -> {
             try {
-                s.ask(q, context, asked);
+                s.ask(q, context, asked, pictures);
             } catch (Exception e) {
                 // shown in the chat as an error, and the turn is over
             }
@@ -1789,6 +1836,159 @@ final class ChatPanel extends AssistantView {
         if (actions != null) {
             actions.update();
         }
+    }
+
+    // ---------------------------------------------------------------- pictures
+
+    /**
+     * Why the question can't go with {@code count} pictures to this model, or null when it can:
+     * a model that can't see pictures, or takes fewer.
+     */
+    static String refusedFor(ChatEngine.Model m, int count) {
+        if (count == 0 || m == null) {
+            return null;
+        }
+        if (m.blind()) {
+            return m.name() + " can't see pictures. Choose another model, or remove the pictures.";
+        }
+        if (m.images() > 0 && count > m.images()) {
+            return m.name() + " takes " + (m.images() == 1 ? "one picture" : "up to " + m.images() + " pictures")
+                    + " with a question. Remove " + (count - m.images() == 1 ? "one" : count - m.images())
+                    + ", or choose another model.";
+        }
+        return null;
+    }
+
+    /** Pictures pasted or dropped: read and made smaller away from the window's thread, then shown above the box. */
+    void imagesIn(ChatImages.Incoming in) {
+        if (closed) {
+            return;
+        }
+        List<String> why = new ArrayList<>();
+        for (Path f : in.refused()) {
+            why.add((f.getFileName() == null ? f.toString() : f.getFileName().toString()) + " isn't a picture.");
+        }
+        int room = logsift.chat.ChatImage.MAX_COUNT - images.size() - imagesComing;
+        List<Object> todo = new ArrayList<>();
+        todo.addAll(in.images());
+        todo.addAll(in.files());
+        if (todo.size() > room) {
+            why.add("A question takes up to " + logsift.chat.ChatImage.MAX_COUNT + " pictures"
+                    + (room <= 0 ? ": remove one to add another." : ": " + (todo.size() - room) + " left out."));
+            todo = todo.subList(0, Math.max(0, room));
+        }
+        imageNote(why.isEmpty() ? null : String.join(" ", why));
+        if (todo.isEmpty()) {
+            return;
+        }
+        List<Object> work = List.copyOf(todo);
+        imagesComing += work.size();
+        imageWork.submit(() -> {
+            List<logsift.chat.ChatImage> made = new ArrayList<>();
+            List<String> problems = new ArrayList<>();
+            for (Object o : work) {
+                try {
+                    made.add(o instanceof Path f ? logsift.chat.ChatImage.read(f)
+                            : logsift.chat.ChatImage.of((java.awt.Image) o, "Pasted image"));
+                } catch (logsift.chat.ChatImage.Refused e) {
+                    problems.add(e.getMessage());
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    problems.add("A picture couldn't be read: " + e.getMessage());
+                }
+            }
+            SwingUtilities.invokeLater(() -> {
+                imagesComing -= work.size();
+                images.addAll(made);
+                refreshImages();
+                List<String> all = new ArrayList<>(why);
+                all.addAll(problems);
+                imageNote(all.isEmpty() ? null : String.join(" ", all));
+            });
+        });
+    }
+
+    /** Adds a picture to the next question, as if pasted (a host's own screenshot, a test). */
+    @Override
+    public void addImage(java.awt.Image image, String name) {
+        Runnable r = () -> {
+            if (closed) {
+                return;
+            }
+            if (images.size() + imagesComing >= logsift.chat.ChatImage.MAX_COUNT) {
+                imageNote("A question takes up to " + logsift.chat.ChatImage.MAX_COUNT + " pictures: remove one to add another.");
+                return;
+            }
+            imagesComing++;
+            imageWork.submit(() -> {
+                logsift.chat.ChatImage made = null;
+                String problem = null;
+                try {
+                    made = logsift.chat.ChatImage.of(image, name == null || name.isBlank() ? "Image" : name);
+                } catch (logsift.chat.ChatImage.Refused e) {
+                    problem = e.getMessage();
+                }
+                logsift.chat.ChatImage m = made;
+                String p = problem;
+                SwingUtilities.invokeLater(() -> {
+                    imagesComing--;
+                    if (m != null) {
+                        images.add(m);
+                        refreshImages();
+                    }
+                    if (p != null) {
+                        imageNote(p);
+                    }
+                });
+            });
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            r.run();
+        } else {
+            SwingUtilities.invokeLater(r);
+        }
+    }
+
+    private void refreshImages() {
+        imageChips.removeAll();
+        for (logsift.chat.ChatImage i : images) {
+            imageChips.add(ChatImages.chip(i, () -> {
+                images.remove(i);
+                refreshImages();
+                imageNote(null);
+            }));
+        }
+        imageChips.setVisible(!images.isEmpty());
+        imageChips.revalidate();
+        imageChips.repaint();
+        revalidate();
+    }
+
+    private void imageNote(String text) {
+        imageNote.setText(text == null ? "" : text);
+        imageNote.setToolTipText(text);
+        imageNote.setVisible(text != null && !text.isEmpty());
+        revalidate();
+        repaint();
+    }
+
+    List<logsift.chat.ChatImage> imagesForTest() {
+        return List.copyOf(images);
+    }
+
+    JPanel imageChipsForTest() {
+        return imageChips;
+    }
+
+    String imageNoteForTest() {
+        return imageNote.isVisible() ? imageNote.getText() : null;
+    }
+
+    boolean imagesComingForTest() {
+        return imagesComing > 0;
+    }
+
+    void openChatForTest(String id) {
+        openChat(id, 0);
     }
 
     // ---------------------------------------------------------------- context chips
@@ -2172,6 +2372,7 @@ final class ChatPanel extends AssistantView {
         contextTimer.stop();
         working.stop();
         closeSession();
+        imageWork.shutdownNow();
         if (actions != null) {
             actions.update();
         }

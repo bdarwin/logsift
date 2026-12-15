@@ -88,9 +88,24 @@ public interface ChatEngine extends AutoCloseable {
      * @param efforts     how hard it may think (low, medium, high…), empty if it can't be told
      * @param effort      its usual effort, or null
      * @param enabled     whether the person may use it now (an organization may have it off)
+     * @param images      how many pictures it takes with a question: {@link #IMAGES_UNKNOWN} when it
+     *                    can't be told, 0 when it can't see pictures
      */
     record Model(String id, String name, double inputPrice, double outputPrice, long context, List<String> efforts,
-                 String effort, boolean enabled) {
+                 String effort, boolean enabled, int images) {
+        /** The model may or may not see pictures: they're sent, and the model says. */
+        public static final int IMAGES_UNKNOWN = -1;
+
+        public Model(String id, String name, double inputPrice, double outputPrice, long context, List<String> efforts,
+                     String effort, boolean enabled) {
+            this(id, name, inputPrice, outputPrice, context, efforts, effort, enabled, IMAGES_UNKNOWN);
+        }
+
+        /** Whether it can't see pictures at all. */
+        public boolean blind() {
+            return images == 0;
+        }
+
         @Override
         public String toString() {
             return name;
@@ -155,6 +170,17 @@ public interface ChatEngine extends AutoCloseable {
 
         /** Asks; the answer comes as events, ending with {@link ChatEvent.Idle}. */
         void send(String text) throws Exception;
+
+        /**
+         * Asks with pictures (pasted or dropped by the person), each sent as the engine takes
+         * pictures. An engine that can't take them throws why, rather than leaving them out.
+         */
+        default void send(String text, List<ChatImage> images) throws Exception {
+            if (images != null && !images.isEmpty()) {
+                throw new UnsupportedOperationException("This assistant can't be sent pictures.");
+            }
+            send(text);
+        }
 
         /** Stops the answer under way. */
         void abort();

@@ -21,7 +21,19 @@ public final class ChatHandles {
 
     /** What a question was asked with: the window's logs, by handle. Kept with the question. */
     public static String record(Map<String, String> logs) {
-        return logs == null || logs.isEmpty() ? null : logsift.agent.JsonWriter.write(Map.of("logs", logs));
+        return record(logs, List.of());
+    }
+
+    /** What a question was asked with: the window's logs by handle, and the pictures that went with it. */
+    public static String record(Map<String, String> logs, List<ChatImage.Ref> images) {
+        Map<String, Object> r = new java.util.LinkedHashMap<>();
+        if (logs != null && !logs.isEmpty()) {
+            r.put("logs", logs);
+        }
+        if (images != null && !images.isEmpty()) {
+            r.put("images", images.stream().map(ChatImage.Ref::json).toList());
+        }
+        return r.isEmpty() ? null : logsift.agent.JsonWriter.write(r);
     }
 
     /** The file this entry says the handle is, or null if it doesn't say. */

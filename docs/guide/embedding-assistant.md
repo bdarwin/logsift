@@ -121,7 +121,7 @@ The assistant connects the first time it is shown. With GitHub Copilot (the defa
 4. **Ask the person.** Give the builder an `approver` to ask before the assistant touches a running program (a thread dump, a heap dump) or changes something; without one, it asks in the chat, above the question box, as in Logsift. Files and folders you didn't share or name are asked about in the chat, as its settings say. Whether it may change things at all (save files, set bookmarks) is the tools': `allowChanges` on `LogsiftTools.builder()`.
 5. **Choose who answers.** By default the person chooses in its settings: GitHub Copilot, through the Copilot runtime that comes with Logsift (nothing to install), or Claude Code, their own `claude` program. `.engines(AssistantView.Engine.COPILOT)` allows only Copilot (or `CLAUDE` only Claude Code); its settings then don't offer the other.
 6. **Sign-in is the person's own.** Copilot is signed in as it is for Copilot's own program (its folder `~/.copilot`, or the system's credential store), so a person signed in there is signed in here too. `.copilotHome(folder)` keeps your program's Copilot sign-in apart: the person signs in once, from the chat. Claude Code is always signed in as the `claude` program is. Logsift keeps no sign-in of its own.
-7. **Cost.** Your program pays nothing; the person's subscription pays for what the model reads and writes, as in Logsift. Embedding adds no model calls: it connects when first shown and asks the model only when the person asks (or your program calls `ask`). The tools are offered the way Logsift offers them (the common ones first, the rest found when needed), each tool's answer is kept to 8,000 characters, and the welcome, the suggestions, the costs and the audit are worked out here, without the model.
+7. **Cost.** Your program pays nothing; the person's subscription pays for what the model reads and writes, as in Logsift. Embedding adds no model calls: it connects when first shown and asks the model only when the person asks (or your program calls `ask`). Pictures cost tokens only when the person pastes or drops them (or your program adds one with `addImage`); nothing takes screenshots by itself. The tools are offered the way Logsift offers them (the common ones first, the rest found when needed), each tool's answer is kept to 8,000 characters, and the welcome, the suggestions, the costs and the audit are worked out here, without the model.
 8. **Use only the public types:** `AssistantView`, `AssistantViewActions` and `AssistantViewHost`, with those of the [viewer](embedding.md#the-rules).
 
 ## What it keeps
@@ -131,6 +131,7 @@ Everything goes to its context's folder (`~/.myapp/logsift` above), nothing to L
 | What | Where |
 |---|---|
 | The chats, their costs and the audit | `chat/chats.duckdb` |
+| Pictures pasted into questions | `chat/images/<chat>/`, removed with their chat |
 | Who answers, the model, the programs chosen | `chat/settings.properties` |
 | What it's told, its text size, whether to ask before other files | `chat/assistant.properties`, `chat/instructions.md` |
 | What the audit keeps and flags | `chat/audit.properties` |
@@ -144,10 +145,13 @@ The working folders of the assistants' programs are in `chat/` too. `LogsiftCont
 |---|---|
 | `ask(question)` | Asks now, as if typed and sent, with the log shown and the lines chosen. When it can't answer yet (not connected, not signed in, answering), the question waits in the box; it gives `false` then |
 | `prefill(question)`, `focusInput()` | A question in the box for the person to finish; the focus in the box |
+| `addImage(image, name)` | A picture for the next question, as if the person pasted it (a screenshot of your program, say): shown above the box with **×**, made smaller when big, and sent only when the person asks. Safe from any thread |
 | `newChat()`, `stop()` | A new chat (the one shown is kept); stops the answer under way |
 | `isReady()`, `isAnswering()`, `engineName()` | Connected and signed in; answering now; "GitHub Copilot" or "Claude Code" |
 | `context()` | Where it keeps its chats and settings |
 | `close()`, `isClosed()` | See the rules |
+
+**Pictures** work as in Logsift: the person pastes a screenshot (Ctrl+V, ⌘V on macOS) or drops picture files on the question box, and they go with the question to a model that sees pictures. See [Pictures in a question](assistant.md#pictures-in-a-question).
 
 `addListener` hears `answering(view, true/false)`, `readyChanged` and `closed`.
 

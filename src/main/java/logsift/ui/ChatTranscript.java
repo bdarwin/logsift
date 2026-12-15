@@ -52,6 +52,11 @@ final class ChatTranscript extends JPanel implements Scrollable {
             return true;
         }
 
+        /** The pictures a question went with, as kept with the chat (none by default). */
+        default List<logsift.chat.ChatImage> images(ChatMessage question) {
+            return List.of();
+        }
+
         /** Whether answers can be rated here. */
         default boolean judges() {
             return false;

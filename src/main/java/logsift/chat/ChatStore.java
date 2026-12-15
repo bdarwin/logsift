@@ -136,11 +136,113 @@ public final class ChatStore implements AutoCloseable {
         chats.update(id, Map.of("session", session));
     }
 
-    /** Removes a chat and its entries (only ever when the person asks). */
+    /** Removes a chat and its entries, and the pictures asked with (only ever when the person asks). */
     public synchronized void delete(String id) {
         turns.deleteWhere("chat = ?", id);
         messages.deleteWhere("chat = ?", id);
         chats.delete(id);
+        deleteImages(id);
+    }
+
+    // ---------------------------------------------------------------- pictures
+
+    /** A chat's id or a picture's file name, as Logsift makes them: nothing that leaves the folder. */
+    private static final java.util.regex.Pattern SAFE = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,80}");
+
+    /** In memory: pictures go to a folder of their own, removed when the store is closed. */
+    private Path memoryImages;
+
+    /**
+     * Where pictures asked with are kept: {@code images/<chat>/} beside the chats' file (they'd
+     * make the file big, and are read only when a chat is shown).
+     */
+    public synchronized Path imagesDir() {
+        if (file != null) {
+            return file.resolveSibling("images");
+        }
+        if (memoryImages == null) {
+            try {
+                memoryImages = Files.createTempDirectory("logsift-chat-images");
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+        return memoryImages;
+    }
+
+    private Path chatImages(String chat) {
+        if (!SAFE.matcher(chat).matches()) {
+            throw new IllegalArgumentException("not a chat id: " + chat);
+        }
+        return imagesDir().resolve(chat);
+    }
+
+    /** Keeps pictures for a question of {@code chat}: what the question keeps to find them again. */
+    public synchronized List<ChatImage.Ref> keepImages(String chat, List<ChatImage> images) throws IOException {
+        if (images == null || images.isEmpty()) {
+            return List.of();
+        }
+        Path d = chatImages(chat);
+        Files.createDirectories(d);
+        List<ChatImage.Ref> out = new ArrayList<>();
+        for (ChatImage i : images) {
+            String name = UUID.randomUUID().toString().substring(0, 13) + "." + i.ending();
+            Files.write(d.resolve(name), i.data());
+            out.add(new ChatImage.Ref(name, i.name(), i.mime(), i.width(), i.height(), i.data().length));
+        }
+        return out;
+    }
+
+    /** A picture a question of {@code chat} went with, or null when it's gone. */
+    public ChatImage image(String chat, ChatImage.Ref ref) {
+        if (!SAFE.matcher(ref.file()).matches()) {
+            return null;
+        }
+        try {
+            Path f;
+            synchronized (this) {
+                f = chatImages(chat).resolve(ref.file());
+            }
+            return new ChatImage(ref.name(), ref.mime(), ref.width(), ref.height(), Files.readAllBytes(f));
+        } catch (IOException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** The pictures a question went with, those still there. */
+    public List<ChatImage> images(ChatMessage question) {
+        List<ChatImage> out = new ArrayList<>();
+        for (ChatImage.Ref r : ChatImage.refs(question)) {
+            ChatImage i = image(question.chat(), r);
+            if (i != null) {
+                out.add(i);
+            }
+        }
+        return out;
+    }
+
+    private void deleteImages(String chat) {
+        if (chat == null || !SAFE.matcher(chat).matches()) {
+            return;
+        }
+        Path base = file != null ? file.resolveSibling("images") : memoryImages;
+        if (base == null) {
+            return;
+        }
+        deleteTree(base.resolve(chat));
+    }
+
+    private static void deleteTree(Path d) {
+        if (!Files.isDirectory(d)) {
+            return;
+        }
+        try (var walk = Files.walk(d)) {
+            for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(p);
+            }
+        } catch (IOException e) {
+            // Logsift's own folder: what is left is found and removed with the next delete
+        }
     }
 
     private static final String CHAT_COLUMNS = """
@@ -520,5 +622,9 @@ public final class ChatStore implements AutoCloseable {
     @Override
     public synchronized void close() {
         db.close();
+        if (memoryImages != null) {
+            deleteTree(memoryImages);
+            memoryImages = null;
+        }
     }
 }

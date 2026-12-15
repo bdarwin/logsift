@@ -224,7 +224,7 @@ public final class ChatAudit {
      */
     public record Turn(String chat, String title, long seq, long next, long time, String question, String answer,
                        String model, long tokensIn, long tokensOut, long cached, long calls, double nanoAiu,
-                       long millis, List<Step> steps, Set<Flag> flags, int rating, String note) {
+                       long millis, List<Step> steps, Set<Flag> flags, int rating, String note, int images) {
 
         public long tokens() {
             return tokensIn + tokensOut;
@@ -346,7 +346,7 @@ public final class ChatAudit {
         }
         Turn t = new Turn(q.chat(), q.title(), q.seq(), next, q.time(), q.text() == null ? "" : q.text(),
                 answer.toString(), model, in, out, info.cached(), info.calls(), nano, millis, List.copyOf(steps),
-                Set.of(), info.rating(), info.note());
+                Set.of(), info.rating(), info.note(), ChatImage.refs(q.args()).size());
         return withFlags(t, error, s);
     }
 
@@ -398,7 +398,7 @@ public final class ChatAudit {
         }
         return new Turn(t.chat(), t.title(), t.seq(), t.next(), t.time(), t.question(), t.answer(), t.model(),
                 t.tokensIn(), t.tokensOut(), t.cached(), t.calls(), t.nanoAiu(), t.millis(), t.steps(),
-                f.isEmpty() ? Set.of() : java.util.Collections.unmodifiableSet(f), t.rating(), t.note());
+                f.isEmpty() ? Set.of() : java.util.Collections.unmodifiableSet(f), t.rating(), t.note(), t.images());
     }
 
     /** A question's id, as agents give it back: its chat and its place, {@code chat:seq}. */
@@ -495,6 +495,10 @@ public final class ChatAudit {
                                 Map<String, String> instructions) {
         b.append("**Question:** ").append(oneLine(t.question(), 2000)).append("\n\n");
         b.append("- Id: ").append(id(t)).append("\n");
+        if (t.images() > 0) {
+            b.append("- Pictures: ").append(t.images()).append(t.images() == 1 ? " picture" : " pictures")
+                    .append(" went to the model with the question\n");
+        }
         b.append("- Model: ").append(t.model() == null ? "none" : t.model()).append("; tokens: ")
                 .append(t.tokensIn()).append(" in");
         if (t.cached() > 0) {

@@ -99,10 +99,12 @@ public final class ClaudeEngine implements ChatEngine {
     public List<Model> models() {
         // the program takes aliases for the latest of each; prices are told after each answer, in dollars
         List<String> efforts = List.of("low", "medium", "high", "xhigh", "max");
+        // each sees pictures (sent as image blocks)
+        int images = ChatImage.MAX_COUNT;
         return List.of(
-                new Model(PREFIX + "haiku", "Claude Haiku", 0, 0, 0, efforts, null, true),
-                new Model(PREFIX + "sonnet", "Claude Sonnet", 0, 0, 0, efforts, null, true),
-                new Model(PREFIX + "opus", "Claude Opus", 0, 0, 0, efforts, null, true));
+                new Model(PREFIX + "haiku", "Claude Haiku", 0, 0, 0, efforts, null, true, images),
+                new Model(PREFIX + "sonnet", "Claude Sonnet", 0, 0, 0, efforts, null, true, images),
+                new Model(PREFIX + "opus", "Claude Opus", 0, 0, 0, efforts, null, true, images));
     }
 
     @Override
@@ -141,6 +143,15 @@ public final class ClaudeEngine implements ChatEngine {
 
     /** The command for one question (the question itself goes in on its input). */
     List<String> command(String model, String effort, Path instructions, String mcpConfig, String resume) {
+        return command(model, effort, instructions, mcpConfig, resume, false);
+    }
+
+    /**
+     * The command for one question; {@code json}: the question goes in as a JSON line
+     * ({@link #userMessage}), as it must when pictures go with it.
+     */
+    List<String> command(String model, String effort, Path instructions, String mcpConfig, String resume,
+                         boolean json) {
         List<String> c = new ArrayList<>(List.of(cli.toString(), "-p", "--output-format", "stream-json", "--verbose",
                 "--include-partial-messages",
                 // Logsift's tools only: none of Claude Code's own, nobody else's MCP servers or settings
@@ -159,7 +170,43 @@ public final class ClaudeEngine implements ChatEngine {
             c.add("--resume");
             c.add(resume);
         }
+        if (json) {
+            c.add("--input-format");
+            c.add("stream-json");
+        }
         return c;
+    }
+
+    /**
+     * A question with pictures, as Claude Code reads it on its input with {@code --input-format
+     * stream-json}: one user message whose content is an image block (base64) for each picture,
+     * then the words.
+     */
+    static String userMessage(String text, List<ChatImage> images, String session) {
+        List<Object> content = new ArrayList<>();
+        for (ChatImage i : images) {
+            Map<String, Object> source = new java.util.LinkedHashMap<>();
+            source.put("type", "base64");
+            source.put("media_type", i.mime());
+            source.put("data", i.base64());
+            Map<String, Object> block = new java.util.LinkedHashMap<>();
+            block.put("type", "image");
+            block.put("source", source);
+            content.add(block);
+        }
+        Map<String, Object> words = new java.util.LinkedHashMap<>();
+        words.put("type", "text");
+        words.put("text", text);
+        content.add(words);
+        Map<String, Object> message = new java.util.LinkedHashMap<>();
+        message.put("role", "user");
+        message.put("content", content);
+        Map<String, Object> line = new java.util.LinkedHashMap<>();
+        line.put("type", "user");
+        line.put("message", message);
+        line.put("parent_tool_use_id", null);
+        line.put("session_id", session == null ? "" : session);
+        return JsonWriter.write(line) + "\n";
     }
 
     /** One conversation: a program run per question, the tools served meanwhile. */
@@ -196,7 +243,13 @@ public final class ClaudeEngine implements ChatEngine {
         }
 
         @Override
-        public synchronized void send(String text) throws Exception {
+        public void send(String text) throws Exception {
+            send(text, List.of());
+        }
+
+        @Override
+        public synchronized void send(String text, List<ChatImage> images) throws Exception {
+            boolean json = images != null && !images.isEmpty();
             Process before = running;
             if (before != null && before.isAlive()) {
                 if (!answered) {
@@ -210,13 +263,13 @@ public final class ClaudeEngine implements ChatEngine {
             }
             aborted = false;
             answered = false;
-            ProcessBuilder pb = new ProcessBuilder(command(model, effort, instructions, bridge.mcpConfig(), session))
-                    .directory(work.toFile());
+            ProcessBuilder pb = new ProcessBuilder(command(model, effort, instructions, bridge.mcpConfig(), session,
+                    json)).directory(work.toFile());
             pb.environment().put("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
             Process p = pb.start();
             try (var in = p.getOutputStream()) {
-                in.write(text.getBytes(StandardCharsets.UTF_8));
+                in.write((json ? userMessage(text, images, session) : text).getBytes(StandardCharsets.UTF_8));
             }
             running = p;
             Thread t = new Thread(() -> read(p), "logsift-claude");

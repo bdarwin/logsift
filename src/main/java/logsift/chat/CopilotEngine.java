@@ -494,7 +494,33 @@ public final class CopilotEngine implements ChatEngine {
         boolean enabled = m.policy() == null || m.policy().state() == null
                 || "enabled".equalsIgnoreCase(m.policy().state().getValue());
         return new Model(m.id(), m.name() == null ? m.id() : m.name(), in, outPrice, ctx, efforts,
-                m.defaultReasoningEffort(), enabled);
+                m.defaultReasoningEffort(), enabled, images(m.capabilities()));
+    }
+
+    /** How many pictures a model takes with a question, as Copilot tells: 0 when it can't see them. */
+    static int images(com.microsoft.copilot.generated.rpc.ModelCapabilities c) {
+        if (c == null) {
+            return Model.IMAGES_UNKNOWN;
+        }
+        if (c.supports() != null && Boolean.FALSE.equals(c.supports().vision())) {
+            return 0;
+        }
+        var v = c.limits() == null ? null : c.limits().vision();
+        if (v != null && v.maxPromptImages() != null && v.maxPromptImages() > 0) {
+            return (int) Math.min(Integer.MAX_VALUE, v.maxPromptImages());
+        }
+        return c.supports() != null && Boolean.TRUE.equals(c.supports().vision()) ? ChatImage.MAX_COUNT
+                : Model.IMAGES_UNKNOWN;
+    }
+
+    /** What Copilot is sent for a question with pictures: each as a blob attachment, in base64. */
+    static com.microsoft.copilot.rpc.MessageOptions message(String text, List<ChatImage> images) {
+        List<com.microsoft.copilot.rpc.BlobAttachment> blobs = new ArrayList<>();
+        for (ChatImage i : images) {
+            blobs.add(new com.microsoft.copilot.rpc.BlobAttachment().setData(i.base64()).setMimeType(i.mime())
+                    .setDisplayName(i.name()));
+        }
+        return new com.microsoft.copilot.rpc.MessageOptions().setPrompt(text).setAttachments(blobs);
     }
 
     @Override
@@ -577,6 +603,15 @@ public final class CopilotEngine implements ChatEngine {
             @Override
             public void send(String text) throws Exception {
                 s.send(text).get(60, TimeUnit.SECONDS);
+            }
+
+            @Override
+            public void send(String text, List<ChatImage> images) throws Exception {
+                if (images == null || images.isEmpty()) {
+                    send(text);
+                    return;
+                }
+                s.send(message(text, images)).get(60, TimeUnit.SECONDS);
             }
 
             @Override

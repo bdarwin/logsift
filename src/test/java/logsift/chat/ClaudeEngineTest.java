@@ -172,6 +172,39 @@ class ClaudeEngineTest {
         assertTrue(events.stream().anyMatch(x -> x instanceof ChatEvent.Text t && t.delta().equals("done")));
     }
 
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aQuestionWithPicturesGoesInAsAJsonLineWithImageBlocks(@TempDir Path dir) throws Exception {
+        Path answer = Files.write(dir.resolve("answer.jsonl"), recorded());
+        Path asked = dir.resolve("asked.txt");
+        Path args = dir.resolve("args.txt");
+        Path fake = dir.resolve("claude");
+        Files.writeString(fake, "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '" + args + "'\ncat >> '" + asked + "'\n"
+                + "cat '" + answer + "'\n");
+        assertTrue(fake.toFile().setExecutable(true));
+        ClaudeEngine e = new ClaudeEngine(fake, dir.resolve("work"), Files.createDirectories(dir.resolve("projects")));
+        List<ChatEvent> events = new CopyOnWriteArrayList<>();
+        ChatEngine.Conversation c = e.open(new ChatEngine.Setup("claude-code/haiku", "low", "Be brief.", List.of(),
+                null), events::add);
+        ChatImage red = ChatImage.of(ChatImageTest.screenshot(30, 20, java.awt.Color.RED), "red.png");
+        try {
+            c.send("What colour?", List.of(red));
+            waitIdle(events, 1);
+            List<String> a = Files.readAllLines(args);
+            assertEquals("stream-json", a.get(a.indexOf("--input-format") + 1));
+            String in = Files.readString(asked);
+            assertEquals(ClaudeEngine.userMessage("What colour?", List.of(red), null), in, "one user message line");
+            // the next question of words goes in as words again
+            c.send("And now?");
+            waitIdle(events, 2);
+            a = Files.readAllLines(args);
+            assertEquals(1, a.stream().filter("--input-format"::equals).count());
+            assertTrue(Files.readString(asked).endsWith("And now?"));
+        } finally {
+            c.close();
+        }
+    }
+
     private static void waitIdle(List<ChatEvent> events, int n) throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (events.stream().filter(e -> e instanceof ChatEvent.Idle).count() < n) {

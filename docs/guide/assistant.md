@@ -56,6 +56,22 @@ The **Skills** panel says what the assistant can do, by what it's for: find and 
 - **Name a file with @.** Type `@` and pick from the logs open in the window, then the files you opened lately (`@payments.log`). The assistant is told which file that is, in one line, and reads it without asking.
 - **Right-click a line** (or selected lines) and choose **Ask the Assistant About This Line**: the question waits in the box, with the lines chosen, for you to change or send.
 - Each question also goes with the date, time and time zone now, so *this morning* or *an hour ago* means what you mean, read in each service's own time zone.
+- **Paste or drop a picture.** A screenshot of an error page, a dashboard or a stack trace on screen: see [Pictures in a question](#pictures-in-a-question).
+
+### Pictures in a question
+
+Paste a screenshot into the question box (**Ctrl+V**, **⌘V** on macOS), or drop picture files on it from your file manager (copying them there and pasting works too). Each shows small above the box; **×** leaves it out. Then ask as usual: the pictures go with the question.
+
+![A screenshot pasted into the question box, waiting to be sent](../screenshots/assistant-image-pasted.png)
+
+- Words you copy paste as words, as before, even when the program you copied from offers a picture of them too (office programs do).
+- PNG, JPEG, GIF and BMP files, up to 20 MB each. Up to 5 pictures go with a question. A big screenshot is made smaller (1,568 pixels on its longest side, about what models read anyway), and a photo-like picture goes as JPEG when that's much smaller. What can't be added (another kind of file, a picture too big, a sixth picture) is said above the box, with why.
+- Pictures cost tokens only when you add them: a screenshot is roughly 1,000 to 2,000 tokens read. Nothing else takes or sends pictures.
+- The question in the chat shows its pictures; a click shows one bigger. They're kept with the chat, in Logsift's folder (`~/.logsift/chat/images`), and deleting the chat deletes them. Search finds a question by its words, as before.
+- Both assistants see pictures: Claude Code (Haiku, Sonnet and Opus), and the Copilot models that do (most do; some take only one picture with a question). If the chosen model can't see pictures, or takes fewer, the assistant says so above the box and sends nothing: choose another model, or remove pictures.
+- The [audit](#the-audit-what-goes-wrong-and-whats-wasted) shows how many pictures each question carried.
+
+![The question in the chat with its picture, and the answer](../screenshots/assistant-image-asked.png)
 
 ## It asks before reading anything else
 
@@ -112,7 +128,7 @@ Under each answer, 👍 and 👎 say whether it was good. 👎 asks what went wr
 
 Choose a question to see what answering it took:
 
-- what went with it (the time, and the log and lines you were looking at);
+- what went with it (the time, and the log and lines you were looking at), and how many pictures (a question with pictures is also marked *[2 pictures]* in the list);
 - each model call;
 - each tool, with its arguments, the size of its answer and how long it took, and the start of that answer;
 - the answer itself.

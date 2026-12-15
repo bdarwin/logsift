@@ -128,6 +128,12 @@ final class ChatEntryView extends JPanel {
                 header.setText(headerText());
                 add(header, BorderLayout.NORTH);
                 add(body, BorderLayout.CENTER);
+                if (!logsift.chat.ChatImage.refs(m).isEmpty()) {
+                    java.util.List<logsift.chat.ChatImage> pics = actions.images(m);
+                    if (!pics.isEmpty()) {
+                        add(ChatImages.row(pics), BorderLayout.SOUTH);
+                    }
+                }
                 renderNow();
             }
             case ASSISTANT -> {

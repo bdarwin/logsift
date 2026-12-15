@@ -581,7 +581,8 @@ final class ChatAuditWindow extends JFrame {
             ChatAudit.Turn t = turns.get(r);
             return switch (c) {
                 case WHEN -> t.time();
-                case QUESTION -> t.question().replaceAll("\\s+", " ");
+                case QUESTION -> (t.images() > 0 ? "[" + t.images() + (t.images() == 1 ? " picture] " : " pictures] ")
+                        : "") + t.question().replaceAll("\\s+", " ");
                 case CHAT -> t.title();
                 case MODEL -> t.model() == null ? "" : ChatEntryView.modelName(t.model());
                 case TOKENS -> t.tokens();
