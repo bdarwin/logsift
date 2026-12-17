@@ -748,8 +748,8 @@ public final class SelfUpdate {
             switch (i.kind()) {
                 case MAC_APP -> {
                     Path mnt = Files.createTempDirectory("logsift-update-dmg");
-                    run(List.of("hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint",
-                            mnt.toString(), downloaded.toString()));
+                    runWhenFree(List.of("hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint",
+                            mnt.toString(), downloaded.toString()), 5, 1000);
                     try {
                         Path app = findApp(mnt);
                         run(List.of("ditto", app.toString(), ready.toString()));
@@ -820,6 +820,25 @@ public final class SelfUpdate {
                 if (parent.equals("bin") || p.getFileName().toString().equals("jspawnhelper")) {
                     p.toFile().setExecutable(true, false);
                 }
+            }
+        }
+    }
+
+    /**
+     * {@link #run} again, waiting a little longer each time, while the system says it's busy
+     * ("Resource temporarily unavailable": macOS's disk service mounting something else).
+     */
+    static void runWhenFree(List<String> cmd, int tries, long waitMillis) throws IOException, InterruptedException {
+        for (int n = 1; ; n++) {
+            try {
+                run(cmd);
+                return;
+            } catch (IOException e) {
+                String m = String.valueOf(e.getMessage());
+                if (n >= tries || !m.contains("temporarily unavailable")) {
+                    throw e;
+                }
+                Thread.sleep(waitMillis * n);
             }
         }
     }

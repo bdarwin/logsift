@@ -484,4 +484,32 @@ class SelfUpdateTest {
         assertFalse(Files.exists(Path.of(app + ".new")));
         assertNotNull(i);
     }
+
+    @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS)
+    void aBusyDiskServiceIsTriedAgain() throws Exception {
+        // fails twice the way hdiutil does when macOS is mounting something else, then works
+        Path count = dir.resolve("tries");
+        Path cmd = dir.resolve("busy.sh");
+        Files.writeString(cmd, "#!/bin/sh\necho x >> '" + count + "'\n"
+                + "[ $(wc -l < '" + count + "') -ge 3 ] && exit 0\n"
+                + "echo 'hdiutil: attach failed - Resource temporarily unavailable'; exit 1\n");
+        cmd.toFile().setExecutable(true);
+        SelfUpdate.runWhenFree(List.of(cmd.toString()), 5, 10);
+        assertEquals(3, Files.readAllLines(count).size(), "tried until it was free");
+
+        Files.delete(count);
+        java.io.IOException busy = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> SelfUpdate.runWhenFree(List.of(cmd.toString()), 2, 10));
+        assertTrue(busy.getMessage().contains("temporarily unavailable"), busy.getMessage());
+        assertEquals(2, Files.readAllLines(count).size(), "gives up after the tries it was given");
+
+        Path broken = dir.resolve("broken.sh");
+        Files.writeString(broken, "#!/bin/sh\necho x >> '" + count + "'\necho 'image not recognized'; exit 1\n");
+        broken.toFile().setExecutable(true);
+        Files.delete(count);
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> SelfUpdate.runWhenFree(List.of(broken.toString()), 5, 10));
+        assertEquals(1, Files.readAllLines(count).size(), "any other failure is not tried again");
+    }
 }
